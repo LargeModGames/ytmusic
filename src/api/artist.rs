@@ -5,7 +5,7 @@ use super::explore::{all_items, no_content};
 use super::WatchTarget;
 use crate::ids::{ChannelId, PlaylistId, VideoId};
 use crate::json::Nav;
-use crate::model::{Album, AlbumKind, Artist, BrowseTarget, Item, Shelf, TrackKind};
+use crate::model::{Album, AlbumKind, Artist, BrowseTarget, Item, Shelf};
 use crate::parse::{header_sections, section_list, shelf, thumbnails};
 use crate::transport::Call;
 use crate::{Error, Result, YtMusic};
@@ -89,11 +89,14 @@ fn watch_target(button: Option<&Value>) -> Option<WatchTarget> {
 
 /// Names a shelf by its cards and its "more" target. The English title decides only
 /// between videos and live performances, which are the same cards.
-fn section_of(shelf: &Shelf, is_list: bool, own_ids: [&ChannelId; 2]) -> ArtistSection {
+fn section_of(section: &Value, shelf: &Shelf, own_ids: [&ChannelId; 2]) -> ArtistSection {
   let more = shelf.more.as_ref();
   match shelf.items.first() {
-    Some(Item::Track(track)) if track.kind == TrackKind::Episode => ArtistSection::Episodes,
-    Some(Item::Track(_)) if is_list => ArtistSection::TopSongs,
+    // A shelf of videos can hold cards of episodes too.
+    Some(Item::Track(_)) if section.find("musicMultiRowListItemRenderer").is_some() => {
+      ArtistSection::Episodes
+    }
+    Some(Item::Track(_)) if section.get("musicShelfRenderer").is_some() => ArtistSection::TopSongs,
     Some(Item::Track(_)) => {
       let is_playlist = more.is_some_and(|more| more.browse_id.starts_with("VL"));
       if !is_playlist && shelf.title == "Live performances" {
@@ -143,9 +146,8 @@ fn artist_page(id: &ChannelId, page: &Value, signed_in: bool) -> Result<ArtistPa
     .iter()
     .filter_map(|section| {
       let shelf = shelf(section)?;
-      let is_list = section.get("musicShelfRenderer").is_some();
       Some(ArtistShelf {
-        section: section_of(&shelf, is_list, [id, &subscribe_id]),
+        section: section_of(section, &shelf, [id, &subscribe_id]),
         shelf,
       })
     })
@@ -293,6 +295,24 @@ mod tests {
     );
   }
 
+  #[test]
+  fn a_video_shelf_can_start_with_an_episode() {
+    let section = json!({ "musicCarouselShelfRenderer": { "contents": [
+      { "musicTwoRowItemRenderer": {
+        "title": { "runs": [{ "text": "One" }] },
+        "navigationEndpoint": { "browseEndpoint": {
+          "browseId": "MPEDvideo-00001",
+          "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+            "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+          } }
+        } }
+      } }
+    ] } });
+    let shelf = shelf(&section).unwrap();
+    let section = section_of(&section, &shelf, [&id(), &id()]);
+    assert_eq!(section, ArtistSection::Videos);
+  }
+
   #[tokio::test]
   async fn a_two_column_page_gives_the_same_shelves() {
     let mut page = fixture("channel");
@@ -329,7 +349,7 @@ mod tests {
       } }))
       .unwrap()
     };
-    let section = |shelf: &Shelf| section_of(shelf, false, [&id(), &id()]);
+    let section = |shelf: &Shelf| section_of(&Value::Null, shelf, [&id(), &id()]);
     let albums = shelf(Some("ggMIegYIARoCAQI%3D"), "2025");
     assert_eq!(section(&albums), ArtistSection::Albums);
     let singles = shelf(Some("ggMIegYIAhoCAQI%3D"), "2025");
