@@ -1,0 +1,36 @@
+{
+ "selectText": { "simpleText": "OK" },
+ "actions": [
+  { "getMultiPageMenuAction": { "menu": { "multiPageMenuRenderer": { "sections": [
+   { "accountSectionListRenderer": {
+    "header": { "googleAccountHeaderRenderer": { "email": { "simpleText": "bob@example.com" } } },
+    "contents": [ { "accountItemSectionRenderer": { "contents": [
+     { "accountItem": { "accountName": { "simpleText": "Bob" }, "isSelected": false, "isDisabled": false,
+      "serviceEndpoint": { "selectActiveIdentityEndpoint": { "supportedTokens": [ { "datasyncIdToken": { "datasyncIdToken": "77||" } } ] } } } }
+    ] } } ]
+   } },
+   { "accountSectionListRenderer": {
+    "header": { "googleAccountHeaderRenderer": { "email": { "simpleText": "ann@example.com" } } },
+    "contents": [ { "accountItemSectionRenderer": { "contents": [
+     { "accountItem": { "accountName": { "simpleText": "Ann Band" }, "channelHandle": { "simpleText": "@annband" }, "isSelected": true, "isDisabled": false,
+      "serviceEndpoint": { "selectActiveIdentityEndpoint": { "supportedTokens": [
+       { "pageIdToken": { "pageId": "1001" } },
+       { "datasyncIdToken": { "datasyncIdToken": "1001||88" } },
+       { "accountSigninToken": { "signinUrl": "/signin?pageid=1001" } }
+      ] } } } },
+     { "accountItem": { "isSelected": false, "isDisabled": false } },
+     { "accountItem": { "accountName": { "simpleText": "Ann" }, "channelHandle": { "simpleText": "@ann" }, "isSelected": false, "isDisabled": false,
+      "serviceEndpoint": { "selectActiveIdentityEndpoint": { "supportedTokens": [
+       { "accountSigninToken": { "signinUrl": "/signin?pageid=none" } },
+       { "datasyncIdToken": { "datasyncIdToken": "88||" } }
+      ] } } } },
+     { "accountItem": { "accountName": { "simpleText": "Closed" }, "isSelected": false, "isDisabled": true,
+      "serviceEndpoint": { "selectActiveIdentityEndpoint": { "supportedTokens": [ { "pageIdToken": { "pageId": "1003" } } ] } } } },
+     { "accountItem": { "accountName": { "simpleText": "Ann Films" }, "isSelected": false, "isDisabled": false,
+      "serviceEndpoint": { "selectActiveIdentityEndpoint": { "supportedTokens": [ { "pageIdToken": { "pageId": "1002" } } ] } } } },
+     { "compactLinkRenderer": { "title": { "simpleText": "View all channels" } } }
+    ] } } ]
+   } }
+  ] } } } }
+ ]
+}

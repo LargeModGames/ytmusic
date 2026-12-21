@@ -1,0 +1,15 @@
+{
+ "actions": [
+  { "openPopupAction": { "popup": { "multiPageMenuRenderer": {
+   "header": { "activeAccountHeaderRenderer": {
+    "accountName": { "runs": [ { "text": "Ann" } ] },
+    "accountPhoto": { "thumbnails": [ { "url": "https://yt3.ggpht.com/ann=s108-c", "width": 108, "height": 108 } ] },
+    "email": { "runs": [ { "text": "ann@example.com" } ] },
+    "channelHandle": { "runs": [ { "text": "@ann" } ] }
+   } },
+   "sections": [ { "multiPageMenuSectionRenderer": { "items": [
+    { "compactLinkRenderer": { "icon": { "iconType": "EXIT_TO_APP" }, "navigationEndpoint": { "signOutEndpoint": { "hack": true } } } }
+   ] } } ]
+  } } } }
+ ]
+}
