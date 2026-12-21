@@ -391,6 +391,8 @@ fn episode(row: &Value) -> Option<Track> {
   Some(Track {
     video_id: Some(VideoId::new(row.str_at("onTap.watchEndpoint.videoId")?).ok()?),
     title: row.text_at("title")?,
+    // The name of the show. The page of a channel leaves it out.
+    artists: details(row.list_at("secondTitle.runs")).artists,
     duration: length
       .iter()
       .find_map(|run| super::clock(run.str_at("text")?)),
@@ -649,5 +651,25 @@ mod tests {
     assert_eq!(track.duration, Some(std::time::Duration::from_secs(9720)));
     assert_eq!(track.plays.as_deref(), Some("18 views"));
     assert!(track.artists.is_empty());
+  }
+
+  #[test]
+  fn an_episode_row_outside_its_channel_names_the_show() {
+    let show = json!({ "text": "Show", "navigationEndpoint": { "browseEndpoint": {
+      "browseId": "MPSPPLa",
+      "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+        "pageType": "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE"
+      } }
+    } } });
+    let rows = items(&[json!({ "musicMultiRowListItemRenderer": {
+      "title": { "runs": [{ "text": "Part one" }] },
+      "secondTitle": { "runs": [show] },
+      "onTap": { "watchEndpoint": { "videoId": "video-00001" } }
+    } })]);
+    let [Item::Track(track)] = rows.as_slice() else {
+      panic!("{rows:?}");
+    };
+    assert_eq!(track.artists.len(), 1);
+    assert_eq!(track.artists[0].name, "Show");
   }
 }
