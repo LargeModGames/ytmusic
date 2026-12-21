@@ -840,8 +840,11 @@ mod tests {
     assert!(!page.playlist.title.is_empty() && page.playlist.author.is_some());
     assert!(page.playlist.track_count > Some(200));
     assert_eq!((page.owned, page.saved, page.privacy), (false, None, None));
+    let pause = || tokio::time::sleep(Duration::from_millis(500));
+    pause().await;
     let next = client.playlist_next(&page.tracks.next.unwrap()).await;
     let next = next.unwrap();
+    pause().await;
     for tracks in [&page.tracks.items, &next.items] {
       assert_eq!(tracks.len(), 100);
       assert!(tracks.iter().all(|t| t.set_video_id.is_some()));
