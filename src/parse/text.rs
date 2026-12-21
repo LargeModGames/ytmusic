@@ -156,6 +156,7 @@ pub(crate) fn details(runs: &[Value]) -> Details {
     let group: Vec<&Value> = group.iter().collect();
     let text: String = group.iter().filter_map(|run| run.str_at("text")).collect();
     let text = text.trim();
+    let release = text.strip_prefix("Upcoming ").unwrap_or(text);
     let link = group
       .iter()
       .filter_map(|run| page_type(run.at("navigationEndpoint")?))
@@ -176,7 +177,7 @@ pub(crate) fn details(runs: &[Value]) -> Details {
         facts.artists.extend(artist_refs(&group));
       }
       None if text.is_empty() => {}
-      None if index == 0 && is_type_label(text) => facts.label = Some(text.to_owned()),
+      None if index == 0 && is_type_label(release) => facts.label = Some(release.to_owned()),
       None if clock(text).is_some() => facts.duration = clock(text),
       None if is_year(text) => facts.year = Some(text.to_owned()),
       None if is_statistic(text) => facts.statistics.push(text.to_owned()),
@@ -270,6 +271,20 @@ mod tests {
     ]);
     assert_eq!(facts.track_count(), Some(1007));
     assert!(facts.artists.is_empty());
+  }
+
+  #[test]
+  fn a_chart_and_an_upcoming_release_are_labels_and_no_artists() {
+    let chart = details(&[
+      json!({"text": "Chart"}),
+      json!({"text": " • "}),
+      link("Charts", "UCaaa", "MUSIC_PAGE_TYPE_USER_CHANNEL"),
+    ]);
+    assert_eq!(chart.artists.len(), 1);
+    assert_eq!(chart.artists[0].name, "Charts");
+    let release = details(&[json!({"text": "Upcoming Single"})]);
+    assert_eq!(release.label.as_deref(), Some("Single"));
+    assert!(release.artists.is_empty());
   }
 
   #[test]

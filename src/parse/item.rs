@@ -269,19 +269,24 @@ fn card(
         playlist_id: play_playlist(row),
       }))
     }
-    "ARTIST" | "USER_CHANNEL" | "LIBRARY_ARTIST" | "PRIVATELY_OWNED_ARTIST_DETAIL_PAGE" => {
-      Some(Item::Artist(Artist {
-        id: ChannelId::new(browse_id).ok()?,
-        name: title,
-        thumbnails,
-        audience: facts.statistics.into_iter().next(),
-      }))
-    }
+    "ARTIST"
+    | "AUDIOBOOK_ARTIST"
+    | "USER_CHANNEL"
+    | "LIBRARY_ARTIST"
+    | "PRIVATELY_OWNED_ARTIST_DETAIL_PAGE" => Some(Item::Artist(Artist {
+      id: ChannelId::new(browse_id).ok()?,
+      name: title,
+      thumbnails,
+      audience: facts.statistics.into_iter().next(),
+    })),
     "PLAYLIST" => Some(Item::Playlist(Playlist {
       id: PlaylistId::new(browse_id).ok()?,
       title,
       track_count: facts.track_count(),
-      author: facts.artists.into_iter().next(),
+      // A plain text on its own names the artists in the playlist.
+      author: facts.artists.into_iter().next().filter(|author| {
+        author.id.is_some() || facts.label.is_some() || !facts.statistics.is_empty()
+      }),
       description: subtitle,
       thumbnails,
       owned: None,
@@ -503,6 +508,43 @@ impl BrowseTarget {
 mod tests {
   use super::*;
   use serde_json::json;
+
+  fn card_json(kind: &str, id: &str, subtitle: Value) -> Value {
+    json!({ "musicTwoRowItemRenderer": {
+      "title": { "runs": [{ "text": "Card" }] },
+      "subtitle": { "runs": subtitle },
+      "navigationEndpoint": { "browseEndpoint": {
+        "browseId": id,
+        "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+          "pageType": format!("MUSIC_PAGE_TYPE_{kind}")
+        } }
+      } }
+    } })
+  }
+
+  #[test]
+  fn a_playlist_has_an_author_only_when_the_text_names_one() {
+    let author = |subtitle: Value| {
+      let cards = items(&[card_json("PLAYLIST", "VLPLa", subtitle)]);
+      let [Item::Playlist(list)] = cards.as_slice() else {
+        panic!("{cards:?}");
+      };
+      list.author.as_ref().map(|author| author.name.clone())
+    };
+    let dot = json!({ "text": " • " });
+    assert_eq!(author(json!([{ "text": "One, Two & Three" }])), None);
+    let labelled = json!([{ "text": "Playlist" }, dot, { "text": "Ann" }]);
+    assert_eq!(author(labelled).as_deref(), Some("Ann"));
+    let counted = json!([{ "text": "Ann" }, dot, { "text": "12 tracks" }]);
+    assert_eq!(author(counted).as_deref(), Some("Ann"));
+  }
+
+  #[test]
+  fn the_author_of_an_audiobook_is_an_artist() {
+    let subtitle = json!([{ "text": "5 subscribers" }]);
+    let cards = items(&[card_json("AUDIOBOOK_ARTIST", "UCa", subtitle)]);
+    assert!(matches!(cards.as_slice(), [Item::Artist(_)]), "{cards:?}");
+  }
 
   #[test]
   fn a_row_for_a_guest_has_no_like_status() {
