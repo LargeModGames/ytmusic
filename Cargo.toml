@@ -42,3 +42,7 @@ tokio = { version = "1.44", features = ["io-util", "macros", "net", "rt-multi-th
 
 [package.metadata.docs.rs]
 all-features = true
+
+[[example]]
+name = "sign_in"
+required-features = ["browser-login"]
