@@ -54,6 +54,7 @@ impl StreamReader {
     self.file.length
   }
 
+  /// True for a file without bytes.
   pub fn is_empty(&self) -> bool {
     self.len() == 0
   }

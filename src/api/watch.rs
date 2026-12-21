@@ -14,16 +14,22 @@ const IDS_PER_CALL: usize = 50;
 /// What a play or radio button starts.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WatchTarget {
+  /// The song to start with.
   pub video_id: Option<VideoId>,
+  /// The playlist, album or radio to play.
   pub playlist_id: Option<PlaylistId>,
+  /// A code of the server for the kind of the queue. Keep it unchanged.
   pub params: Option<String>,
 }
 
 /// A variant of a radio, for example "Deep cuts".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RadioChip {
+  /// The name to show.
   pub title: String,
+  /// Load this variant with [`YtMusic::watch`].
   pub target: WatchTarget,
+  /// True for the variant of the current queue.
   pub selected: bool,
 }
 
@@ -32,9 +38,11 @@ pub struct RadioChip {
 pub struct WatchQueue {
   /// The first track is the seed when the target names a video.
   pub tracks: Page<Track>,
+  /// The list that fills the queue.
   pub playlist_id: Option<PlaylistId>,
   /// True for a radio that has no end.
   pub infinite: bool,
+  /// The variants of a radio. Empty for other queues.
   pub chips: Vec<RadioChip>,
   /// The page id for [`YtMusic::lyrics_page`]. `None` when the song has no lyrics.
   pub lyrics_id: Option<String>,

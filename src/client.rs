@@ -79,7 +79,8 @@ impl Builder {
     self
   }
 
-  /// Restores the anonymous visitor of an earlier run, see [`YtMusic::visitor_id`].
+  /// Restores the anonymous visitor of an earlier run, see [`YtMusic::visitor_id`]. A stored
+  /// [`Continuation`](crate::model::Continuation) works only with the visitor that it came from.
   pub fn visitor_id(mut self, id: Option<String>) -> Self {
     self.visitor_id = id;
     self
@@ -91,6 +92,7 @@ impl Builder {
     self
   }
 
+  /// Makes the client. It sends no request.
   pub fn build(self) -> Result<YtMusic> {
     let http = reqwest::Client::builder()
       .connect_timeout(CONNECT_TIMEOUT)
@@ -130,10 +132,12 @@ impl YtMusic {
     Self::builder().build()
   }
 
+  /// Starts with a session, a region or a stored visitor id.
   pub fn builder() -> Builder {
     Builder::default()
   }
 
+  /// True when there is a session. The server can still refuse it.
   pub fn is_signed_in(&self) -> bool {
     self.inner.slot().session.is_some()
   }
@@ -143,7 +147,8 @@ impl YtMusic {
     self.inner.slot().session.clone()
   }
 
-  /// Signs in, switches the account, or signs out with `None`.
+  /// Signs in, switches the account, or signs out with `None`. A sign-out forgets the session
+  /// here. It stays valid on the server until the user ends it there.
   pub fn set_session(&self, session: Option<Session>) {
     {
       let mut slot = self.inner.slot();
@@ -159,8 +164,11 @@ impl YtMusic {
     self.inner.changes.subscribe()
   }
 
-  /// The id that the server gave to this client. It keeps recommendations and
-  /// playback stable without an account.
+  /// The id that the server gave to this client. It is `None` until the first answer.
+  ///
+  /// It keeps recommendations and playback stable without an account, and each
+  /// [`Continuation`](crate::model::Continuation) belongs to it. Store it, and restore it with
+  /// [`Builder::visitor_id`]. It is not a credential, but it identifies this client.
   pub fn visitor_id(&self) -> Option<String> {
     self.inner.visitor_id()
   }

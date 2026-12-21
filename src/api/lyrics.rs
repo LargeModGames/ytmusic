@@ -10,22 +10,28 @@ use crate::json::Nav;
 use crate::transport::Call;
 use crate::{Error, Result, YtMusic};
 
+/// One line of the lyrics.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LyricLine {
   /// `None` in lyrics without times.
   pub start: Option<Duration>,
+  /// The end of the line. It can be `None` also when `start` is known.
   pub end: Option<Duration>,
+  /// The words. An empty line is a break between two verses.
   pub text: String,
 }
 
+/// The lyrics of a song.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Lyrics {
+  /// The lines in the order of the song.
   pub lines: Vec<LyricLine>,
   /// The provider, for example "Source: LyricFind".
   pub source: Option<String>,
 }
 
 impl Lyrics {
+  /// True when each line has a start time.
   pub fn is_synced(&self) -> bool {
     !self.lines.is_empty() && self.lines.iter().all(|line| line.start.is_some())
   }

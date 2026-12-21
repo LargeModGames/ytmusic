@@ -10,17 +10,22 @@ use crate::{Error, Result, YtMusic};
 /// The active account.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Account {
+  /// The name of the channel.
   pub name: String,
+  /// The public handle, for example "@name".
   pub handle: Option<String>,
+  /// The profile picture in different sizes.
   pub photo: Vec<Thumbnail>,
 }
 
 /// One login or channel that the session can act for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AccountChoice {
+  /// The name and the picture to show for the choice.
   pub account: Account,
   /// Use it with [`crate::auth::Session::with_identity`].
   pub identity: Identity,
+  /// True for the choice that the session uses now.
   pub selected: bool,
 }
 
@@ -72,6 +77,7 @@ fn read_choices(answer: &Value, auth_user: u32) -> Vec<AccountChoice> {
 }
 
 impl YtMusic {
+  /// The account that the session acts for. It is also a check of the session.
   pub async fn account(&self) -> Result<Account> {
     let call = Call::account("account/account_menu", json!({}));
     let answer = self.send(call).await?;

@@ -25,6 +25,7 @@ const LONGEST_LIFETIME: u64 = 24 * 60 * 60;
 const PLAYER_TIMEOUT: Duration = Duration::from_secs(10);
 const RETRY_WAIT: Duration = Duration::from_millis(500);
 
+/// The codec of an audio file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum AudioCodec {
   /// AAC-LC in fragmented MP4.
@@ -45,15 +46,21 @@ pub(super) struct Address {
 /// One audio file of a track. `Debug` does not show the address.
 #[derive(Clone)]
 pub struct AudioFormat {
+  /// The number of the format on YouTube. 140 is AAC-LC with about 130 kbit/s.
   pub itag: u32,
+  /// The container and the codec, for example `audio/mp4; codecs="mp4a.40.2"`.
   pub mime_type: String,
+  /// The codec to choose a decoder.
   pub codec: AudioCodec,
   /// Bits per second.
   pub bitrate: u32,
+  /// Samples per second.
   pub sample_rate: u32,
+  /// The number of channels.
   pub channels: u32,
   /// The size of the file in bytes.
   pub content_length: u64,
+  /// The length of the file.
   pub duration: Duration,
   /// How much louder the track is than the target level, in decibels.
   pub loudness_db: Option<f32>,
@@ -67,12 +74,19 @@ pub struct AudioFormat {
 /// One video-only file of a track. `Debug` does not show the address.
 #[derive(Clone)]
 pub struct VideoFormat {
+  /// The number of the format on YouTube.
   pub itag: u32,
+  /// The container and the codec.
   pub mime_type: String,
+  /// The width in pixels.
   pub width: u32,
+  /// The height in pixels.
   pub height: u32,
+  /// Pictures per second.
   pub fps: u32,
+  /// Bits per second.
   pub bitrate: u32,
+  /// The size of the file in bytes, when the server tells it.
   pub content_length: Option<u64>,
   pub(crate) url: String,
 }
@@ -87,17 +101,24 @@ impl VideoFormat {
 /// The streams of one track. The addresses work only for this IP address and until `expires_at`.
 #[derive(Clone, Debug)]
 pub struct Playback {
+  /// The track of these files.
   pub video_id: VideoId,
   /// Best quality first.
   pub audio: Vec<AudioFormat>,
   /// Largest picture first.
   pub video: Vec<VideoFormat>,
+  /// The length of the track.
   pub duration: Duration,
+  /// The addresses can stop after this time. A [`StreamReader`](super::StreamReader) gets new
+  /// ones on its own.
   pub expires_at: Instant,
 }
 
 impl Playback {
   /// The AAC file with the highest bit rate that is not above `max_bitrate`, or the lowest one.
+  ///
+  /// It is `None` when the track has no open AAC file. `audio` can still hold a file with
+  /// another codec, for example Opus.
   pub fn best_aac(&self, max_bitrate: Option<u32>) -> Option<&AudioFormat> {
     let limit = max_bitrate.unwrap_or(u32::MAX);
     let aac = || self.audio.iter().filter(|f| f.codec == AudioCodec::Aac);
@@ -145,6 +166,10 @@ impl Avoided {
 
 impl YtMusic {
   /// Asks for the streams of a track. The call never sends the session.
+  ///
+  /// The server permits a guest approximately 300 lookups an hour. The client therefore
+  /// starts 30 lookups at once at most, and then one each 12.5 seconds. Do not look up the
+  /// tracks of a whole list in advance.
   pub async fn playback(&self, id: &VideoId) -> Result<Playback> {
     self.resolve(id, |format| format.itag == MAIN_ITAG).await
   }

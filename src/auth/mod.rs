@@ -99,6 +99,7 @@ impl Session {
     self.format <= FORMAT
   }
 
+  /// The login and the channel that the calls act for.
   pub fn identity(&self) -> &Identity {
     &self.identity
   }
@@ -109,6 +110,7 @@ impl Session {
     self
   }
 
+  /// Sets the browser name that the calls send. Use the browser that signed in.
   pub fn with_user_agent(mut self, user_agent: impl Into<String>) -> Self {
     self.user_agent = Some(user_agent.into());
     self

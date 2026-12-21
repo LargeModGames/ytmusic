@@ -13,16 +13,23 @@ const LIBRARY_PARAMS: &str = "agIYBA%3D%3D";
 /// One kind of search result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SearchFilter {
+  /// Album versions of songs, without videos.
   Songs,
+  /// Music videos and videos of users.
   Videos,
+  /// Albums, singles and EPs.
   Albums,
+  /// Artists, without user channels.
   Artists,
   /// Playlists of the YouTube Music editors.
   FeaturedPlaylists,
   /// Playlists of other users.
   CommunityPlaylists,
+  /// Podcast shows.
   Podcasts,
+  /// Podcast episodes.
   Episodes,
+  /// User channels.
   Profiles,
 }
 
@@ -55,6 +62,7 @@ impl SearchFilter {
 /// The result of a search over all kinds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SearchOverview {
+  /// The best match. `None` when the server does not name one.
   pub top: Option<Item>,
   /// Results without a group are in one first shelf with an empty title, the best first.
   pub shelves: Vec<Shelf>,
@@ -62,13 +70,17 @@ pub struct SearchOverview {
   pub corrected_query: Option<String>,
 }
 
+/// One proposal for an unfinished query.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Suggestion {
+  /// A text to search for.
   Query {
+    /// The complete query.
     text: String,
     /// True for an earlier query of the signed-in account.
     from_history: bool,
   },
+  /// A song, an artist or another item that matches the input.
   Item(Box<Item>),
 }
 
@@ -83,6 +95,7 @@ impl YtMusic {
     result_page(&answer, |item| filter.accepts(item))
   }
 
+  /// The next page of [`YtMusic::search`] or [`YtMusic::search_library`].
   pub async fn search_next(&self, next: &Continuation) -> Result<Page<Item>> {
     let answer = self
       .send_continuation(ENDPOINT, next.as_str(), Access::Optional)

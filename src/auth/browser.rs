@@ -62,6 +62,7 @@ impl Browser {
       .collect()
   }
 
+  /// The name to show to the user, for example "Firefox".
   pub fn name(&self) -> &str {
     self.name
   }

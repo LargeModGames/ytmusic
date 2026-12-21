@@ -14,34 +14,45 @@ const MOST_PAGES: usize = 20;
 /// The home feed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Home {
+  /// The rows of the feed. Load the next ones with [`YtMusic::home_next`].
   pub shelves: Page<Shelf>,
   /// The filters above the feed, for example "Workout". Open one with [`YtMusic::home_for`].
   pub chips: Vec<Category>,
 }
 
+/// The moods or genres under one title.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MoodGroup {
+  /// The title, for example "Genres".
   pub title: String,
+  /// The buttons. Open one with [`YtMusic::browse`].
   pub moods: Vec<Category>,
 }
 
 /// A page of shelves behind a mood or a "more" button.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BrowsePage {
+  /// The title. Some pages have none.
   pub title: Option<String>,
+  /// The rows of the page. Load the next ones with [`YtMusic::browse_next`].
   pub shelves: Page<Shelf>,
 }
 
+/// A country with charts of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Country {
   /// The two-letter code. `ZZ` is the global chart.
   pub code: String,
+  /// True for the country of these charts.
   pub selected: bool,
 }
 
+/// The charts of one country.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Charts {
+  /// The charts, for example the top songs and the top artists.
   pub shelves: Vec<Shelf>,
+  /// The countries that [`YtMusic::charts`] accepts.
   pub countries: Vec<Country>,
 }
 
@@ -185,6 +196,7 @@ impl YtMusic {
     home_page(&read_page(self, &chip.browse_id, chip.params.as_deref()).await?)
   }
 
+  /// The next rows of the home feed.
   pub async fn home_next(&self, next: &Continuation) -> Result<Page<Shelf>> {
     self.browse_next(next).await
   }
@@ -195,6 +207,7 @@ impl YtMusic {
     Ok(first_shelves(&page)?.items)
   }
 
+  /// New albums, singles and music videos.
   pub async fn new_releases(&self) -> Result<Vec<Shelf>> {
     let page = read_page(self, "FEmusic_new_releases", None).await?;
     Ok(first_shelves(&page)?.items)
@@ -218,6 +231,7 @@ impl YtMusic {
     })
   }
 
+  /// The moods and genres. Open one with [`YtMusic::browse`].
   pub async fn moods(&self) -> Result<Vec<MoodGroup>> {
     let page = read_page(self, "FEmusic_moods_and_genres", None).await?;
     let groups: Vec<MoodGroup> = page_sections(&page)?

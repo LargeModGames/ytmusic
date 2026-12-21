@@ -15,42 +15,65 @@ use crate::{Error, Result, YtMusic};
 const ALBUM_PARAMS: &str = "ggMIegYIAR";
 const SINGLE_PARAMS: &str = "ggMIegYIAh";
 
+/// What a shelf of an artist page holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ArtistSection {
+  /// The most played songs.
   TopSongs,
+  /// Albums, without singles and EPs.
   Albums,
+  /// Singles and EPs.
   Singles,
+  /// Music videos.
   Videos,
+  /// Videos of concerts and other live performances.
   LivePerformances,
+  /// Playlists of the artist or of other users.
   Playlists,
+  /// Playlists of the YouTube Music editors with songs of the artist.
   FeaturedOn,
+  /// Podcast shows of the channel.
   Podcasts,
+  /// Podcast episodes of the channel.
   Episodes,
+  /// Similar artists.
   Related,
+  /// A shelf of another kind.
   Other,
 }
 
+/// One shelf of an artist page.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtistShelf {
+  /// The kind of the cards.
   pub section: ArtistSection,
+  /// The cards. Its `more` target opens the full list.
   pub shelf: Shelf,
 }
 
+/// The page of an artist or of a user channel.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ArtistPage {
+  /// The name, the picture and the size of the audience.
   pub artist: Artist,
+  /// The text about the artist.
   pub description: Option<String>,
+  /// The subscriber count as the server writes it.
   pub subscribers: Option<String>,
   /// `None` without a session.
   pub subscribed: Option<bool>,
   /// The channel that a subscription uses. It can differ from the page id.
   pub subscribe_id: ChannelId,
+  /// Starts the songs of the artist in a random order. `None` for most user channels.
   pub shuffle: Option<WatchTarget>,
+  /// Starts an endless radio from the artist. `None` for most user channels.
   pub radio: Option<WatchTarget>,
+  /// The shelves in the order of the page.
   pub shelves: Vec<ArtistShelf>,
 }
 
 impl ArtistPage {
+  /// The first shelf of one kind.
   pub fn shelf(&self, section: ArtistSection) -> Option<&Shelf> {
     self
       .shelves
@@ -195,17 +218,20 @@ pub(super) fn albums(items: Vec<Item>) -> Vec<Album> {
 }
 
 impl YtMusic {
+  /// The page of an artist or of a user channel.
   pub async fn artist(&self, id: &ChannelId) -> Result<ArtistPage> {
     let call = Call::read("browse", json!({ "browseId": id }));
     artist_page(id, &self.send(call).await?, self.is_signed_in())
   }
 
-  /// All albums or singles behind the "more" target of an artist shelf.
+  /// All albums or singles behind the "more" target of an artist shelf. It reads at most
+  /// 20 pages, so the list of an artist with more releases is not complete.
   pub async fn artist_releases(&self, more: &BrowseTarget) -> Result<Vec<Album>> {
     Ok(albums(all_items(self, more).await?))
   }
 
-  /// Subscribes to a channel or removes the subscription.
+  /// Subscribes to a channel or removes the subscription. For the artist of a page, use
+  /// [`ArtistPage::subscribe_id`].
   pub async fn set_subscribed(&self, id: &ChannelId, subscribed: bool) -> Result<()> {
     let endpoint = if subscribed {
       "subscription/subscribe"

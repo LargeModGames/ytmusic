@@ -24,6 +24,7 @@ macro_rules! id {
     pub struct $name(String);
 
     impl $name {
+      /// Checks the form of an id and removes a browse prefix.
       pub fn new(id: impl AsRef<str>) -> Result<Self, Error> {
         let $text = id.as_ref();
         let plain: Option<&str> = $parse;
@@ -33,6 +34,7 @@ macro_rules! id {
         }
       }
 
+      /// The plain id.
       pub fn as_str(&self) -> &str {
         &self.0
       }

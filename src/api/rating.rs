@@ -7,6 +7,9 @@ use crate::{Error, Result, YtMusic};
 
 impl YtMusic {
   /// Likes or dislikes a song, or removes the rating.
+  ///
+  /// The service can keep the rating with another version of the song, for example its music
+  /// video. The liked songs then show another `video_id` than the rated one.
   pub async fn rate_song(&self, id: &VideoId, status: LikeStatus) -> Result<()> {
     let endpoint = match status {
       LikeStatus::Liked => "like/like",

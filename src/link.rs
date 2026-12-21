@@ -8,13 +8,20 @@ use crate::transport::MUSIC_ORIGIN;
 /// The target of a YouTube Music or YouTube address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Link {
+  /// A song or a video.
   Track {
+    /// The song.
     video: VideoId,
+    /// The queue that the link opens around the song.
     playlist: Option<PlaylistId>,
   },
+  /// A playlist, a mix or a radio.
   Playlist(PlaylistId),
+  /// An album, single or EP.
   Album(AlbumId),
+  /// An artist or a user channel.
   Artist(ChannelId),
+  /// A podcast show.
   Podcast(PlaylistId),
 }
 

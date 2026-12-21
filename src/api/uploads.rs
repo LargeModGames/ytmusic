@@ -15,22 +15,27 @@ impl YtMusic {
     self.library_page(SONGS, Some(order), songs).await
   }
 
+  /// The next page of [`YtMusic::uploaded_songs`].
   pub async fn uploaded_songs_next(&self, next: &Continuation) -> Result<Page<Track>> {
     self.library_next(next, songs).await
   }
 
+  /// The albums of the uploaded songs.
   pub async fn uploaded_albums(&self, order: SortOrder) -> Result<Page<Album>> {
     self.library_page(ALBUMS, Some(order), albums).await
   }
 
+  /// The next page of [`YtMusic::uploaded_albums`].
   pub async fn uploaded_albums_next(&self, next: &Continuation) -> Result<Page<Album>> {
     self.library_next(next, albums).await
   }
 
+  /// The artists of the uploaded songs.
   pub async fn uploaded_artists(&self, order: SortOrder) -> Result<Page<Artist>> {
     self.library_page(ARTISTS, Some(order), artists).await
   }
 
+  /// The next page of [`YtMusic::uploaded_artists`].
   pub async fn uploaded_artists_next(&self, next: &Continuation) -> Result<Page<Artist>> {
     self.library_next(next, artists).await
   }

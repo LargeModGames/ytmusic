@@ -13,12 +13,15 @@ const ALBUMS: &str = "FEmusic_liked_albums";
 const ARTISTS: &str = "FEmusic_library_corpus_artists";
 const PODCASTS: &str = "FEmusic_library_non_music_audio_list";
 
+/// The order of a library list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SortOrder {
   /// The newest first.
   #[default]
   Recent,
+  /// From A to Z.
   TitleAscending,
+  /// From Z to A.
   TitleDescending,
 }
 
@@ -264,6 +267,7 @@ impl YtMusic {
     self.library_page(PLAYLISTS, None, playlists).await
   }
 
+  /// The next page of [`YtMusic::library_playlists`].
   pub async fn library_playlists_next(&self, next: &Continuation) -> Result<Page<Playlist>> {
     self.library_next(next, playlists).await
   }
@@ -273,14 +277,17 @@ impl YtMusic {
     self.library_page(SONGS, Some(order), songs).await
   }
 
+  /// The next page of [`YtMusic::library_songs`].
   pub async fn library_songs_next(&self, next: &Continuation) -> Result<Page<Track>> {
     self.library_next(next, songs).await
   }
 
+  /// The albums that the account saved.
   pub async fn library_albums(&self, order: SortOrder) -> Result<Page<Album>> {
     self.library_page(ALBUMS, Some(order), albums).await
   }
 
+  /// The next page of [`YtMusic::library_albums`].
   pub async fn library_albums_next(&self, next: &Continuation) -> Result<Page<Album>> {
     self.library_next(next, albums).await
   }
@@ -290,14 +297,17 @@ impl YtMusic {
     self.library_page(ARTISTS, Some(order), artists).await
   }
 
+  /// The next page of [`YtMusic::library_artists`].
   pub async fn library_artists_next(&self, next: &Continuation) -> Result<Page<Artist>> {
     self.library_next(next, artists).await
   }
 
+  /// The podcast shows that the account saved.
   pub async fn library_podcasts(&self) -> Result<Page<Podcast>> {
     self.library_page(PODCASTS, None, podcasts).await
   }
 
+  /// The next page of [`YtMusic::library_podcasts`].
   pub async fn library_podcasts_next(&self, next: &Continuation) -> Result<Page<Podcast>> {
     self.library_next(next, podcasts).await
   }

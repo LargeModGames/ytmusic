@@ -14,10 +14,12 @@ use crate::{Error, Result, YtMusic};
 /// An album page shows no more rows than this. The audio playlist has all of them.
 const PAGE_ROWS: usize = 200;
 
+/// An album, single, EP or audiobook with its songs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AlbumPage {
   /// The header. Its `playlist_id` saves the album with [`YtMusic::save_playlist`].
   pub album: Album,
+  /// The text about the album, for example from Wikipedia.
   pub description: Option<String>,
   /// The album versions of the songs, also when the page shows the music videos.
   pub tracks: Vec<Track>,
@@ -25,7 +27,9 @@ pub struct AlbumPage {
   pub duration: Duration,
   /// True when the account saved this album. `None` without a session.
   pub saved: Option<bool>,
+  /// Other editions of the same album, for example a deluxe edition.
   pub other_versions: Vec<Album>,
+  /// Albums that the page proposes.
   pub related: Vec<Album>,
 }
 
@@ -158,6 +162,7 @@ fn album_page(id: &AlbumId, page: &Value) -> Result<(AlbumPage, usize)> {
 }
 
 impl YtMusic {
+  /// The page of an album. An album with more than 200 songs costs a few more calls.
   pub async fn album(&self, id: &AlbumId) -> Result<AlbumPage> {
     let call = Call::read("browse", json!({ "browseId": id }));
     let (mut page, shown) = album_page(id, &self.send(call).await?)?;

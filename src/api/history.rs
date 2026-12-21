@@ -10,7 +10,9 @@ use crate::{Error, Result, YtMusic};
 /// The plays of one period, for example "Today".
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HistoryGroup {
+  /// The name of the period.
   pub title: String,
+  /// The songs and videos, newest first.
   pub tracks: Vec<Track>,
 }
 

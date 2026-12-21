@@ -525,6 +525,7 @@ pub(crate) fn items(entries: &[Value]) -> Vec<Item> {
 }
 
 impl BrowseTarget {
+  /// Makes a target from a stored page id.
   pub fn new(browse_id: impl Into<String>, params: Option<String>) -> Self {
     Self {
       browse_id: browse_id.into(),

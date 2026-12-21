@@ -14,12 +14,14 @@ fn is_account_list(id: &PlaylistId) -> bool {
   matches!(id.as_str(), "LM" | "SE" | "RDPN")
 }
 
+/// A playlist with its first page of tracks.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlaylistPage {
   /// The title is empty for a podcast show, because its page has no header.
   pub playlist: Playlist,
   /// True when the signed-in account can edit the playlist.
   pub owned: bool,
+  /// True when more than one account can add songs.
   pub collaborative: bool,
   /// `None` for a playlist of another account.
   pub privacy: Option<Privacy>,
@@ -35,35 +37,48 @@ pub enum Duplicates {
   /// The server refuses the whole edit.
   #[default]
   Refuse,
+  /// The server adds the song one more time.
   Allow,
 }
 
 /// One change of a playlist. A call applies its edits in order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PlaylistEdit {
+  /// Adds a song. It goes to the end, unless the playlist puts new songs at the top.
   Add {
+    /// The song to add.
     video: VideoId,
+    /// What to do when the playlist already has the song.
     duplicates: Duplicates,
   },
   /// Removes one entry. Other entries of the same video stay.
   Remove {
+    /// The `set_video_id` of the entry.
     entry: SetVideoId,
+    /// The `video_id` of the entry.
     video: VideoId,
   },
   /// Moves an entry before another one, or to the end.
   Move {
+    /// The `set_video_id` of the entry.
     entry: SetVideoId,
+    /// The entry that comes after it. `None` is the end of the list.
     before: Option<SetVideoId>,
   },
+  /// Sets the title. A title with `<` or `>` gives [`Error::Rejected`].
   Rename(String),
+  /// Sets the description.
   Describe(String),
+  /// Sets who can open the playlist.
   SetPrivacy(Privacy),
 }
 
 /// The identity that the server gave to an added entry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddedEntry {
+  /// The song that was added.
   pub video: VideoId,
+  /// The identity of the new row, for a later `Remove` or `Move`.
   pub entry: SetVideoId,
 }
 
@@ -287,7 +302,8 @@ fn succeeded(answer: &Value) -> bool {
 }
 
 impl YtMusic {
-  /// The header and the first page of tracks. `PlaylistId::liked_songs()` works too.
+  /// The header and the first page of tracks. [`PlaylistId::liked_songs`] works too. The
+  /// ids `SE` (saved episodes) and `RDPN` (new episodes) also need a session.
   pub async fn playlist(&self, id: &PlaylistId) -> Result<PlaylistPage> {
     let body = json!({ "browseId": id.browse_id() });
     let call = if is_account_list(id) {
@@ -302,6 +318,7 @@ impl YtMusic {
     }
   }
 
+  /// The next page of [`PlaylistPage::tracks`].
   pub async fn playlist_next(&self, next: &Continuation) -> Result<Page<Track>> {
     let answer = self
       .send_continuation("browse", next.as_str(), Access::Optional)
@@ -351,6 +368,7 @@ impl YtMusic {
     })
   }
 
+  /// Deletes a playlist of the account. This cannot be undone.
   pub async fn delete_playlist(&self, id: &PlaylistId) -> Result<()> {
     let body = json!({ "playlistId": id });
     let answer = self.change("playlist/delete", body).await?;

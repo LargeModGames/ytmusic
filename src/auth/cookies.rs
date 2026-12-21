@@ -26,6 +26,7 @@ impl fmt::Debug for Cookie {
 }
 
 impl Cookie {
+  /// A cookie for all paths of a domain, for example `.youtube.com`.
   pub fn new(name: impl Into<String>, value: impl Into<String>, domain: impl Into<String>) -> Self {
     Self {
       name: name.into(),
@@ -36,16 +37,19 @@ impl Cookie {
     }
   }
 
+  /// Sets the path. The default is `/`.
   pub fn with_path(mut self, path: impl Into<String>) -> Self {
     self.path = path.into();
     self
   }
 
+  /// Sets the expiry in Unix seconds. `None` is a cookie that ends with the browser.
   pub fn with_expiry(mut self, unix_seconds: Option<i64>) -> Self {
     self.expires = unix_seconds;
     self
   }
 
+  /// The name. The value has no public reader, because it is a credential.
   pub fn name(&self) -> &str {
     &self.name
   }

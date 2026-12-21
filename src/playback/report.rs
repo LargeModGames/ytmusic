@@ -19,8 +19,9 @@ const REPORT_HOSTS: [&str; 3] = ["s.youtube.com", "www.youtube.com", "music.yout
 impl YtMusic {
   /// Adds a play to the listening history of the signed-in account.
   ///
-  /// Report only a real play, one time, when the track ends or stops. The server
-  /// also accepts a report that it does not record.
+  /// Report only a real play, one time, when the track ends or stops. Do not call it again
+  /// after an error: the first report can be complete, and a second one counts the play twice.
+  /// The server also accepts a report that it does not record.
   pub async fn report_play(&self, id: &VideoId, listened: Duration) -> Result<()> {
     let (_, epoch) = self.inner.session_snapshot();
     let body = json!({
