@@ -76,6 +76,7 @@ fn is_statistic(text: &str) -> bool {
       "hour",
       "second",
       "item",
+      "like",
     ]
     .iter()
     .any(|word| text.contains(word))
@@ -199,6 +200,14 @@ mod tests {
     assert_eq!(facts.artists[1].id, None);
     assert_eq!(facts.album.unwrap().title, "Hot Space");
     assert_eq!(facts.duration, Some(Duration::from_secs(249)));
+  }
+
+  #[test]
+  fn the_like_count_of_a_video_is_not_an_album() {
+    let runs = ["Queen", " • ", "1.8B views", " • ", "19M likes"];
+    let facts = details(&runs.map(|text| json!({ "text": text })));
+    assert_eq!(facts.statistics, ["1.8B views", "19M likes"]);
+    assert_eq!(facts.album, None);
   }
 
   #[test]
