@@ -496,7 +496,7 @@ mod tests {
     };
     assert_eq!(songs.title, "You might also like");
     assert!(matches!(&songs.items[..], [Item::Track(a), Item::Track(_)]
-      if a.video_id == Some(video("video-00001")) && a.album.is_some()));
+      if a.video_id == Some(video("video-00001")) && a.album.is_some() && a.like.is_none()));
     assert_eq!(playlists.title, "Recommended playlists");
     assert!(matches!(
       playlists.items[..],

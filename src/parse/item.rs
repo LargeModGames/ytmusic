@@ -27,8 +27,13 @@ fn is_explicit(row: &Value, badges: &str) -> bool {
   })
 }
 
+/// The like button of a guest opens a sign-in dialog, and its status means nothing.
 fn like_status(row: &Value) -> Option<LikeStatus> {
-  match row.find("likeButtonRenderer")?.str_at("likeStatus")? {
+  let button = row.find("likeButtonRenderer")?;
+  if button.at("likeCommand.modalEndpoint").is_some() {
+    return None;
+  }
+  match button.str_at("likeStatus")? {
     "LIKE" => Some(LikeStatus::Liked),
     "DISLIKE" => Some(LikeStatus::Disliked),
     "INDIFFERENT" => Some(LikeStatus::Indifferent),
@@ -469,6 +474,30 @@ impl BrowseTarget {
 mod tests {
   use super::*;
   use serde_json::json;
+
+  #[test]
+  fn a_row_for_a_guest_has_no_like_status() {
+    let like = |button: Value| {
+      responsive_track(&json!({
+        "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": {
+          "text": { "runs": [{ "text": "A" }] },
+        } }],
+        "menu": { "menuRenderer": { "topLevelButtons": [{ "likeButtonRenderer": button }] } },
+      }))
+      .unwrap()
+      .like
+    };
+    let guest = json!({
+      "likeStatus": "INDIFFERENT",
+      "likeCommand": { "modalEndpoint": { "modal": {} } },
+    });
+    assert_eq!(like(guest), None);
+    let account = json!({
+      "likeStatus": "INDIFFERENT",
+      "serviceEndpoints": [{ "likeEndpoint": { "status": "LIKE" } }],
+    });
+    assert_eq!(like(account), Some(LikeStatus::Indifferent));
+  }
 
   #[test]
   fn the_menu_of_a_queue_row_tells_a_liked_song() {
