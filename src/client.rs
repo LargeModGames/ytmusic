@@ -108,8 +108,8 @@ impl Builder {
           .unwrap_or_else(|| PLAYER_ORIGIN.to_owned()),
         base_url: self.base_url.unwrap_or_else(|| MUSIC_ORIGIN.to_owned()),
         region: self.region,
-        // One page can need several calls at once. A long crawl stays below 3600 calls an hour.
-        pace: Pace::new(12.0, 1.0),
+        // One page can need several calls at once. The server accepted 210 searches at this rate.
+        pace: Pace::new(12.0, 3.0),
         // The server permits a guest approximately 300 lookups an hour: 30 at once and
         // 270 at this rate in the first hour.
         player_pace: Pace::new(30.0, 0.075),
