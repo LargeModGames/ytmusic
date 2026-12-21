@@ -251,6 +251,7 @@ impl YtMusic {
     if !status.is_success() {
       let signed_in = session.is_some();
       return Err(http_error(
+        call.client,
         status.as_u16(),
         answer.as_ref(),
         retry_after,
@@ -269,6 +270,7 @@ impl YtMusic {
 /// Maps a bad status. The reason is the status word of the API, never its message:
 /// the message can hold account data.
 fn http_error(
+  client: &ClientInfo,
   status: u16,
   answer: Option<&Value>,
   retry_after: Option<Duration>,
@@ -281,8 +283,9 @@ fn http_error(
     429 => Error::RateLimited { retry_after },
     401 if signed_in => Error::SessionExpired,
     401 => Error::SignInRequired,
-    // Without an account, the web API answers 403 only to a client that it blocks.
-    403 if !signed_in => Error::RateLimited { retry_after },
+    // Without an account, the web client gets 403 only when the server blocks this guest.
+    // An app can get it for a page that it does not serve.
+    403 if !signed_in && client.name == WEB_REMIX.name => Error::RateLimited { retry_after },
     404 => Error::NotFound,
     _ => Error::Http { status, reason },
   }
@@ -462,6 +465,22 @@ mod tests {
       Err(Error::RateLimited { .. })
     ));
     assert_eq!(mock.requests().len(), 1);
+  }
+
+  #[tokio::test]
+  async fn only_a_refused_web_client_pauses_the_catalog() {
+    let ok = Reply::json(&json!({}));
+    let mock = Mock::start([Reply::new(403, "{}"), ok, Reply::new(403, "{}")]).await;
+    let client = mock.guest();
+    let app = read().by_client(&crate::clients::ANDROID_MUSIC);
+    let refused = client.send(app).await;
+    assert!(matches!(refused, Err(Error::Http { status: 403, .. })));
+    client.send(read()).await.unwrap();
+    for _ in 0..2 {
+      let blocked = client.send(read()).await;
+      assert!(matches!(blocked, Err(Error::RateLimited { .. })));
+    }
+    assert_eq!(mock.requests().len(), 3);
   }
 
   #[tokio::test]

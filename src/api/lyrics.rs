@@ -194,7 +194,8 @@ mod tests {
     let no_times = timed(|_, row| {
       row.as_object_mut().unwrap().remove("cueRange");
     });
-    for first in [Reply::json(&no_times), Reply::new(400, "{}")] {
+    let failures = [Reply::new(400, "{}"), Reply::new(403, "{}")];
+    for first in [Reply::json(&no_times)].into_iter().chain(failures) {
       let mock = Mock::start([first, Reply::json(&fixture("lyrics_plain"))]).await;
       let lyrics = mock.guest().lyrics_page("MPLYt_a").await.unwrap().unwrap();
       let requests = mock.requests();
