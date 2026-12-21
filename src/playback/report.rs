@@ -58,7 +58,7 @@ impl YtMusic {
       let status = request.send().await?.status();
       match status.as_u16() {
         200..=299 => {}
-        401 | 403 => return Err(Error::SessionExpired),
+        401 => return Err(Error::SessionExpired),
         status => {
           return Err(Error::Http {
             status,
@@ -245,7 +245,7 @@ mod tests {
     assert!(matches!(result, Err(Error::Http { status: 503, .. })));
     assert_eq!(mock.requests().len(), 2);
 
-    let mock = server(403).await;
+    let mock = server(401).await;
     let result = mock.signed_in().report_play(&id(), Duration::ZERO).await;
     assert!(matches!(result, Err(Error::SessionExpired)));
     assert_eq!(mock.requests().len(), 2);
@@ -254,6 +254,13 @@ mod tests {
     let result = mock.signed_in().report_play(&id(), Duration::ZERO).await;
     assert!(matches!(result, Err(Error::Http { status: 503, .. })));
     assert_eq!(mock.requests().len(), 1);
+  }
+
+  #[tokio::test]
+  async fn a_refused_report_does_not_end_the_session() {
+    let mock = server(403).await;
+    let result = mock.signed_in().report_play(&id(), Duration::ZERO).await;
+    assert!(matches!(result, Err(Error::Http { status: 403, .. })));
   }
 
   #[tokio::test]
