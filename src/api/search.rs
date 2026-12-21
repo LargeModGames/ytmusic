@@ -349,6 +349,19 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn a_search_of_the_guest_side_does_not_name_the_account() {
+    let mock = mock("search_songs").await;
+    let account = mock.signed_in();
+    let guest = account.guest();
+    guest
+      .search("two words", SearchFilter::Songs)
+      .await
+      .unwrap();
+    assert_guest_search(&mock, Some("EgWKAQIIAWoMEA4QChADEAQQCRAF"));
+    assert!(account.is_signed_in());
+  }
+
+  #[tokio::test]
   async fn the_next_page_comes_from_the_search_endpoint() {
     let mock = mock("search_podcasts_next").await;
     let token = Continuation::from_token("token%3D");

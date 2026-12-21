@@ -29,9 +29,9 @@ pub(crate) struct Inner {
   pub(crate) player_url: String,
   pub(crate) region: Option<String>,
   /// The pace of the catalog and account calls.
-  pub(crate) pace: Pace,
+  pub(crate) pace: Arc<Pace>,
   /// The pace of the stream lookups, with a cool-down of its own.
-  pub(crate) player_pace: Pace,
+  pub(crate) player_pace: Arc<Pace>,
   pub(crate) avoided: Avoided,
   visitor: Mutex<Option<String>>,
   /// The call that learns the visitor id holds it, see [`Inner::visitor_turn`].
@@ -109,10 +109,10 @@ impl Builder {
         base_url: self.base_url.unwrap_or_else(|| MUSIC_ORIGIN.to_owned()),
         region: self.region,
         // One page can need several calls at once. The server accepted 210 searches at this rate.
-        pace: Pace::new(12.0, 3.0),
+        pace: Arc::new(Pace::new(12.0, 3.0)),
         // The server permits a guest approximately 300 lookups an hour: 30 at once and
         // 270 at this rate in the first hour.
-        player_pace: Pace::new(30.0, 0.075),
+        player_pace: Arc::new(Pace::new(30.0, 0.075)),
         avoided: Avoided::default(),
         visitor: Mutex::new(self.visitor_id),
         visitor_turn: tokio::sync::Mutex::default(),
@@ -135,6 +135,27 @@ impl YtMusic {
   /// Starts with a session, a region or a stored visitor id.
   pub fn builder() -> Builder {
     Builder::default()
+  }
+
+  /// The same client without its account, for example for a search that must not go into the
+  /// history of the account. It starts with the same visitor id and shares the request pace.
+  pub fn guest(&self) -> Self {
+    let inner = &self.inner;
+    Self {
+      inner: Arc::new(Inner {
+        http: inner.http.clone(),
+        base_url: inner.base_url.clone(),
+        player_url: inner.player_url.clone(),
+        region: inner.region.clone(),
+        pace: Arc::clone(&inner.pace),
+        player_pace: Arc::clone(&inner.player_pace),
+        avoided: Avoided::default(),
+        visitor: Mutex::new(inner.visitor_id()),
+        visitor_turn: tokio::sync::Mutex::default(),
+        session: Mutex::default(),
+        changes: watch::Sender::new(0),
+      }),
+    }
   }
 
   /// True when there is a session. The server can still refuse it.

@@ -325,7 +325,7 @@ pub(super) mod tests {
 
   /// A client for a test with many calls.
   pub(crate) fn without_pace(mut client: YtMusic) -> YtMusic {
-    Arc::get_mut(&mut client.inner).unwrap().pace = Pace::new(1000.0, 1000.0);
+    Arc::get_mut(&mut client.inner).unwrap().pace = Arc::new(Pace::new(1000.0, 1000.0));
     client
   }
 
