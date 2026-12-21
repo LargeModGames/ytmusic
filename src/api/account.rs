@@ -97,9 +97,12 @@ impl YtMusic {
     Ok(choices)
   }
 
-  /// Keeps the error when the session still works, and else returns why it does not.
+  /// Keeps the error, except when the account menu tells that the session ended.
   pub(crate) async fn or_signed_out(&self, error: Error) -> Error {
-    self.account().await.err().unwrap_or(error)
+    match self.account().await {
+      Err(ended) if ended.needs_sign_in() => ended,
+      _ => error,
+    }
   }
 
   /// Sends a change of account data. The server also answers "not signed in" for a
@@ -204,6 +207,8 @@ mod tests {
       Reply::json(&guest_menu()),
       Reply::json(&empty),
       Reply::json(&fixture("doc_account_menu")),
+      Reply::json(&empty),
+      Reply::new(400, "{}"),
     ])
     .await;
     let client = mock.signed_in();
@@ -211,7 +216,9 @@ mod tests {
       client.accounts().await,
       Err(Error::SessionExpired)
     ));
-    assert!(matches!(client.accounts().await, Err(Error::Shape(_))));
+    for _ in 0..2 {
+      assert!(matches!(client.accounts().await, Err(Error::Shape(_))));
+    }
   }
 
   #[tokio::test]
