@@ -1,0 +1,60 @@
+{
+ "contents": {
+  "tabbedSearchResultsRenderer": {
+   "tabs": [
+    { "tabRenderer": { "title": "YT Music", "selected": false, "tabIdentifier": "music_search_catalog" } },
+    {
+     "tabRenderer": {
+      "title": "Library",
+      "selected": true,
+      "tabIdentifier": "music_search_library",
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicShelfRenderer": {
+           "title": { "runs": [{ "text": "Artists" }] },
+           "contents": [
+            {
+             "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+               { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Text 1" }] } } },
+               { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist" }, { "text": " • " }, { "text": "12 songs" }] } } }
+              ],
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "MPLAUCchannel-00000000000001",
+                "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_LIBRARY_ARTIST" } }
+               }
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "musicShelfRenderer": {
+           "title": { "runs": [{ "text": "Songs" }] },
+           "contents": [
+            {
+             "musicResponsiveListItemRenderer": {
+              "playlistItemData": { "videoId": "video-00001" },
+              "flexColumns": [
+               { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Text 2" }] } } },
+               { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Song" }, { "text": " • " }, { "text": "Text 1" }, { "text": " • " }, { "text": "3:59" }] } } }
+              ]
+             }
+            }
+           ],
+           "continuations": [{ "nextContinuationData": { "continuation": "continuation-1" } }]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}
