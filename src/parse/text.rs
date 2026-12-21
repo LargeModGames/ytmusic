@@ -62,6 +62,9 @@ fn is_type_label(text: &str) -> bool {
 
 fn is_statistic(text: &str) -> bool {
   let starts_with_digit = text.starts_with(|c: char| c.is_ascii_digit()) || text.starts_with("No ");
+  if text.ends_with(" like") || text.ends_with(" likes") {
+    return starts_with_digit;
+  }
   starts_with_digit
     && [
       "view",
@@ -76,7 +79,6 @@ fn is_statistic(text: &str) -> bool {
       "hour",
       "second",
       "item",
-      "like",
     ]
     .iter()
     .any(|word| text.contains(word))
@@ -208,6 +210,14 @@ mod tests {
     let facts = details(&runs.map(|text| json!({ "text": text })));
     assert_eq!(facts.statistics, ["1.8B views", "19M likes"]);
     assert_eq!(facts.album, None);
+  }
+
+  #[test]
+  fn an_album_with_the_word_like_is_not_a_like_count() {
+    for title in ["No Place like Home", "10 Songs I like Most"] {
+      let facts = details(&["Ann", " • ", title].map(|text| json!({ "text": text })));
+      assert_eq!(facts.album.unwrap().title, title);
+    }
   }
 
   #[test]
