@@ -1,0 +1,26 @@
+{
+ "responseContext": {
+  "serviceTrackingParams": [
+   {
+    "service": "GFEEDBACK",
+    "params": [
+     {
+      "key": "logged_in",
+      "value": "1"
+     }
+    ]
+   }
+  ]
+ },
+ "playabilityStatus": {
+  "status": "OK"
+ },
+ "playbackTracking": {
+  "videostatsPlaybackUrl": {
+   "baseUrl": "https://s.youtube.com/api/stats/playback?cl=1&docid=video-00001&ei=event&ns=yt&plid=play&el=detailpage&len=239&of=offset&vm=token"
+  },
+  "videostatsWatchtimeUrl": {
+   "baseUrl": "https://s.youtube.com/api/stats/watchtime?cl=1&docid=video-00001&ei=event&ns=yt&plid=play&el=detailpage&len=239&of=offset&vm=token"
+  }
+ }
+}
