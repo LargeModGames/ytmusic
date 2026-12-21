@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::ids::{PlaylistId, VideoId};
 use crate::json::Nav;
@@ -231,7 +231,7 @@ mod tests {
 
   use super::*;
   use crate::model::{Item, TrackKind};
-  use crate::testing::{fixture, Mock, Reply, Request};
+  use crate::testing::{Mock, Reply, Request, fixture};
 
   const TABS: &str = "/contents/singleColumnMusicWatchNextResultsRenderer/tabbedRenderer/watchNextTabbedResultsRenderer/tabs";
   const ROWS: &str =
@@ -378,8 +378,8 @@ mod tests {
   #[tokio::test]
   async fn a_page_without_a_queue_or_a_list_is_an_unknown_answer() {
     let mut no_list = fixture("next_none");
-    no_list.pointer_mut(TABS).unwrap()[0]["tabRenderer"]["content"]["musicQueueRenderer"]
-      ["content"] = json!({ "newRenderer": {} });
+    no_list.pointer_mut(TABS).unwrap()[0]["tabRenderer"]["content"]["musicQueueRenderer"]["content"] =
+      json!({ "newRenderer": {} });
     let mock = Mock::start([Reply::json(&json!({})), Reply::json(&no_list)]).await;
     let client = mock.guest();
     for _ in 0..2 {

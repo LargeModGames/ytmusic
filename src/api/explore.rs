@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::json::Nav;
 use crate::model::{BrowseTarget, Category, Continuation, Item, Page, Shelf};
@@ -291,7 +291,7 @@ pub(super) async fn all_items(client: &YtMusic, target: &BrowseTarget) -> Result
 mod tests {
   use super::*;
   use crate::model::TrackKind;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   const SECTIONS: &str =
     "/contents/singleColumnBrowseResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer";

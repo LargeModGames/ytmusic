@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::json::Nav;
 use crate::model::{Album, Artist, Continuation, Item, Page, Playlist, Podcast, Track};
@@ -311,7 +311,7 @@ pub(super) mod tests {
   use super::*;
   use crate::ids::VideoId;
   use crate::pace::Pace;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   /// A client for a test with many calls.
   pub(crate) fn without_pace(mut client: YtMusic) -> YtMusic {
@@ -332,8 +332,8 @@ pub(super) mod tests {
   #[tokio::test]
   async fn library_playlists_know_their_owner_and_skip_the_new_playlist_tile() {
     let page = fixture("doc_library_playlists");
-    let grid = &page["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]
-      ["content"]["sectionListRenderer"]["contents"][0]["gridRenderer"];
+    let grid = &page["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]
+      ["sectionListRenderer"]["contents"][0]["gridRenderer"];
     let next =
       json!({ "continuationContents": { "gridContinuation": { "items": grid["items"] } } });
     let mock = Mock::start([Reply::json(&page), Reply::json(&next)]).await;
@@ -589,10 +589,12 @@ pub(super) mod tests {
     }
     assert_eq!(mock.requests().len(), PAGES);
     assert_eq!(songs.len(), PAGES * ROWS);
-    assert!(songs
-      .iter()
-      .enumerate()
-      .all(|(n, song)| song.title == format!("Song {n}")));
+    assert!(
+      songs
+        .iter()
+        .enumerate()
+        .all(|(n, song)| song.title == format!("Song {n}"))
+    );
   }
 
   #[tokio::test]

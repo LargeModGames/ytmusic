@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::explore::{all_items, no_content};
 use super::WatchTarget;
+use super::explore::{all_items, no_content};
 use crate::ids::{ChannelId, PlaylistId, VideoId};
 use crate::json::Nav;
 use crate::model::{Album, AlbumKind, Artist, BrowseTarget, Item, Shelf};
@@ -221,7 +221,7 @@ impl YtMusic {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   const ID: &str = "UCchannel-00000000000001";
 
@@ -488,12 +488,16 @@ mod tests {
     client.set_subscribed(&id(), true).await.unwrap();
     client.set_subscribed(&id(), false).await.unwrap();
     let requests = mock.requests();
-    assert!(requests[0]
-      .path
-      .starts_with("/youtubei/v1/subscription/subscribe?"));
-    assert!(requests[1]
-      .path
-      .starts_with("/youtubei/v1/subscription/unsubscribe?"));
+    assert!(
+      requests[0]
+        .path
+        .starts_with("/youtubei/v1/subscription/subscribe?")
+    );
+    assert!(
+      requests[1]
+        .path
+        .starts_with("/youtubei/v1/subscription/unsubscribe?")
+    );
     assert_eq!(requests[0].json()["channelIds"], json!([ID]));
     assert!(requests[0].header("authorization").is_some());
 

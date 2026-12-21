@@ -43,7 +43,7 @@ impl YtMusic {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   #[tokio::test]
   async fn the_history_has_titled_groups_and_a_token_for_each_play() {

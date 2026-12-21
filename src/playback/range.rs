@@ -10,10 +10,10 @@ use futures_core::Stream;
 use reqwest::header::{self, ACCEPT_ENCODING, CONTENT_RANGE, LOCATION, USER_AGENT};
 use reqwest::{Response, StatusCode};
 use tokio::sync::Mutex;
-use tokio::time::{timeout, Instant};
+use tokio::time::{Instant, timeout};
 
-use super::resolve::Address;
 use super::AudioFormat;
+use super::resolve::Address;
 use crate::{Error, Result, VideoId, YtMusic};
 
 /// The largest range of one request. The server slows down a request without a range.

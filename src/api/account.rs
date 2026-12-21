@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::auth::Identity;
 use crate::json::Nav;
@@ -120,7 +120,7 @@ impl YtMusic {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   fn guest_menu() -> Value {
     json!({ "actions": [{ "openPopupAction": { "popup": { "multiPageMenuRenderer": {

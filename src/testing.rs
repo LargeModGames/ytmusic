@@ -7,8 +7,8 @@ use serde_json::Value;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::auth::Session;
 use crate::YtMusic;
+use crate::auth::Session;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Reply {

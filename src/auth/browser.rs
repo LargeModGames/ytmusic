@@ -13,13 +13,13 @@ use std::{
 };
 
 use futures_util::{SinkExt, StreamExt};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use tokio::{
   net::TcpStream,
   process::{Child, Command},
-  time::{sleep, timeout, Instant},
+  time::{Instant, sleep, timeout},
 };
-use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 
 use super::{Cookie, Session};
 use crate::{Error, Result};

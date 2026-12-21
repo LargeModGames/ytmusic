@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::ids::{PlaylistId, VideoId};
 use crate::json::Nav;
@@ -55,7 +55,7 @@ impl YtMusic {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   #[tokio::test]
   async fn each_rating_has_its_endpoint_and_the_video_as_target() {

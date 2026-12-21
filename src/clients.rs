@@ -43,8 +43,7 @@ pub(crate) const IOS_PRODUCER: ClientInfo = ClientInfo {
   name: "IOS_PRODUCER",
   number: 92,
   version: "0.147.945",
-  user_agent:
-    "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+  user_agent: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
   device: Some(Device {
     make: "Apple",
     model: "iPhone16,2",

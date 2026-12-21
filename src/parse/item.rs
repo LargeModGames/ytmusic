@@ -1,6 +1,6 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use super::{browse_target, details, page_type, thumbnails, Details};
+use super::{Details, browse_target, details, page_type, thumbnails};
 use crate::ids::{AlbumId, ChannelId, PlaylistId, SetVideoId, VideoId};
 use crate::json::Nav;
 use crate::model::{

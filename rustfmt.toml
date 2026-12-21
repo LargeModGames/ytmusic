@@ -1,4 +1,2 @@
 tab_spaces = 2
 edition = "2024"
-# Until the five area branches are merged: a new style moves lines that they change.
-style_edition = "2021"

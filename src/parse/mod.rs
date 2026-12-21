@@ -6,7 +6,7 @@ mod text;
 use serde_json::Value;
 
 pub(crate) use item::{items, panel_track, responsive_item, responsive_track, shelf};
-pub(crate) use text::{clock, details, Details};
+pub(crate) use text::{Details, clock, details};
 
 use crate::json::Nav;
 use crate::model::{BrowseTarget, Continuation, Thumbnail};

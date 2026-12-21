@@ -1,7 +1,7 @@
 use serde_json::json;
 
-use super::library::{albums, artists, songs};
 use super::SortOrder;
+use super::library::{albums, artists, songs};
 use crate::model::{Album, Artist, Continuation, Page, Track};
 use crate::{Result, YtMusic};
 
@@ -46,17 +46,17 @@ impl YtMusic {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::Error;
   use crate::api::library::tests::page_with;
   use crate::json::Nav;
   use crate::model::TrackKind;
-  use crate::testing::{fixture, Mock, Reply};
-  use crate::Error;
+  use crate::testing::{Mock, Reply, fixture};
 
   #[tokio::test]
   async fn uploaded_songs_have_a_delete_id_and_a_next_page() {
     let page = fixture("doc_uploaded_songs");
-    let shelf = &page["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][1]["tabRenderer"]
-      ["content"]["sectionListRenderer"]["contents"][0]["musicShelfRenderer"];
+    let shelf = &page["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][1]["tabRenderer"]["content"]
+      ["sectionListRenderer"]["contents"][0]["musicShelfRenderer"];
     let next = json!({ "continuationContents": { "musicShelfContinuation": shelf } });
     let mock = Mock::start([Reply::json(&page), Reply::json(&next)]).await;
     let client = mock.signed_in();

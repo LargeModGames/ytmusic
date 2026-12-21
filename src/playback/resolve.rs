@@ -4,9 +4,9 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use reqwest::header::{CONTENT_TYPE, COOKIE, RETRY_AFTER, USER_AGENT};
 use reqwest::Url;
-use serde_json::{json, Value};
+use reqwest::header::{CONTENT_TYPE, COOKIE, RETRY_AFTER, USER_AGENT};
+use serde_json::{Value, json};
 use tokio::time::Instant;
 
 use crate::clients::{ClientInfo, IOS_PRODUCER, VISIONOS};
@@ -507,7 +507,7 @@ impl fmt::Debug for VideoFormat {
 #[cfg(test)]
 pub(super) mod tests {
   use super::*;
-  use crate::testing::{fixture, Mock, Reply, Request};
+  use crate::testing::{Mock, Reply, Request, fixture};
 
   pub(in crate::playback) fn id() -> VideoId {
     VideoId::new("video-00001").unwrap()

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::library::{is_empty_notice, sections, selected_tab};
 use crate::ids::{ChannelId, PlaylistId, SetVideoId, VideoId};
@@ -385,7 +385,7 @@ mod tests {
 
   use super::*;
   use crate::api::library::tests::without_pace;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   fn list() -> PlaylistId {
     PlaylistId::new("PLgym").unwrap()
@@ -495,9 +495,8 @@ mod tests {
     } } });
     let mut answers = Vec::new();
     for (next_click, toggled) in [("LIKE", false), ("LIKE", true), ("INDIFFERENT", false)] {
-      let header = &mut page["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]
-        ["tabRenderer"]["content"]["sectionListRenderer"]["contents"][0]
-        ["musicResponsiveHeaderRenderer"];
+      let header = &mut page["contents"]["twoColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]
+        ["content"]["sectionListRenderer"]["contents"][0]["musicResponsiveHeaderRenderer"];
       header["buttons"] = json!([{ "toggleButtonRenderer": {
         "isToggled": toggled,
         "defaultServiceEndpoint": { "likeEndpoint": { "status": next_click } },
@@ -584,8 +583,8 @@ mod tests {
   #[tokio::test]
   async fn a_shelf_without_entries_is_empty_only_when_it_says_so() {
     let mut page = fixture("doc_playlist_owned");
-    let shelf = &mut page["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]
-      ["sectionListRenderer"]["contents"][0]["musicPlaylistShelfRenderer"];
+    let shelf = &mut page["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]["sectionListRenderer"]
+      ["contents"][0]["musicPlaylistShelfRenderer"];
     *shelf = json!({ "newContents": [] });
     let mock = Mock::start([Reply::json(&page)]).await;
     let result = mock.signed_in().playlist(&list()).await;
@@ -670,10 +669,12 @@ mod tests {
     }
     assert_eq!(mock.requests().len(), PAGES);
     assert_eq!(tracks.len(), PAGES * ROWS);
-    assert!(tracks
-      .iter()
-      .enumerate()
-      .all(|(n, track)| track.set_video_id == Some(entry(&format!("SET{n}")))));
+    assert!(
+      tracks
+        .iter()
+        .enumerate()
+        .all(|(n, track)| track.set_video_id == Some(entry(&format!("SET{n}"))))
+    );
   }
 
   #[tokio::test]

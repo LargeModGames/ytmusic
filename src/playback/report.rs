@@ -1,9 +1,9 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, COOKIE, ORIGIN, USER_AGENT};
 use reqwest::Url;
-use serde_json::{json, Value};
+use reqwest::header::{AUTHORIZATION, COOKIE, HeaderMap, HeaderValue, ORIGIN, USER_AGENT};
+use serde_json::{Value, json};
 
 use crate::auth::Session;
 use crate::clients::WEB_REMIX;
@@ -63,7 +63,7 @@ impl YtMusic {
           return Err(Error::Http {
             status,
             reason: None,
-          })
+          });
         }
       }
     }
@@ -153,7 +153,7 @@ fn session_headers(session: &Session) -> Result<HeaderMap> {
 mod tests {
   use super::*;
   use crate::auth::Identity;
-  use crate::testing::{fixture, Mock, Reply, Request};
+  use crate::testing::{Mock, Reply, Request, fixture};
 
   fn id() -> VideoId {
     VideoId::new("video-00001").unwrap()

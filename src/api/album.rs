@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use super::artist::albums;
 use super::explore::{all_items, no_content};
@@ -198,7 +198,7 @@ impl YtMusic {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   const ROWS: &str = "/contents/twoColumnBrowseResultsRenderer/secondaryContents\
     /sectionListRenderer/contents/0/musicShelfRenderer/contents";
@@ -406,9 +406,11 @@ mod tests {
       assert!(matches!(result, Err(Error::NotFound)), "{result:?}");
     }
     let request = &mock.requests()[0];
-    assert!(request
-      .path
-      .starts_with("/youtubei/v1/navigation/resolve_url?"));
+    assert!(
+      request
+        .path
+        .starts_with("/youtubei/v1/navigation/resolve_url?")
+    );
     assert_eq!(
       request.json().str_at("url"),
       Some("https://music.youtube.com/playlist?list=OLAK5uy_b")

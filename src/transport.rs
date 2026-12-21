@@ -3,10 +3,10 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use reqwest::header::{
-  HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, COOKIE, LOCATION, ORIGIN, RETRY_AFTER,
+  AUTHORIZATION, CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue, LOCATION, ORIGIN, RETRY_AFTER,
   SET_COOKIE, USER_AGENT,
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::client::YtMusic;
 use crate::clients::{ClientInfo, WEB_REMIX};
@@ -337,10 +337,12 @@ mod tests {
       request.json().str_at("context.user.onBehalfOfUser"),
       Some("42")
     );
-    assert!(request
-      .header("authorization")
-      .unwrap()
-      .starts_with("SAPISIDHASH "));
+    assert!(
+      request
+        .header("authorization")
+        .unwrap()
+        .starts_with("SAPISIDHASH ")
+    );
     assert!(request.header("cookie").unwrap().contains("SID=sid-secret"));
   }
 
@@ -420,10 +422,12 @@ mod tests {
     changes.mark_unchanged();
     client.send(read()).await.unwrap();
     assert!(!changes.has_changed().unwrap());
-    assert!(mock.requests()[1]
-      .header("cookie")
-      .unwrap()
-      .contains("SID=rotated"));
+    assert!(
+      mock.requests()[1]
+        .header("cookie")
+        .unwrap()
+        .contains("SID=rotated")
+    );
   }
 
   #[tokio::test]

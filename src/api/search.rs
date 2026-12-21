@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::json::Nav;
 use crate::model::{ArtistRef, Continuation, Item, Page, Shelf};
@@ -289,7 +289,7 @@ mod tests {
 
   use super::*;
   use crate::model::{AlbumKind, Track, TrackKind};
-  use crate::testing::{fixture, Mock, Reply};
+  use crate::testing::{Mock, Reply, fixture};
 
   const ROWS: &str = "/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/1/musicShelfRenderer/contents";
 
@@ -475,7 +475,9 @@ mod tests {
       .collect();
     assert_eq!(
       kinds,
-      ["track", "track", "track", "playlist", "album", "artist", "episode", "podcast"]
+      [
+        "track", "track", "track", "playlist", "album", "artist", "episode", "podcast"
+      ]
     );
     // The first row is a song of the artist card, which does not repeat the name.
     let song = track(&found.shelves[0].items[0]);
