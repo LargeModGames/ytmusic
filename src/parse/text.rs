@@ -65,6 +65,7 @@ fn is_statistic(text: &str) -> bool {
   starts_with_digit
     && [
       "view",
+      "watching",
       "play",
       "song",
       "track",
@@ -135,9 +136,11 @@ pub(crate) fn details(runs: &[Value]) -> Details {
           id: id.and_then(|id| AlbumId::new(id).ok()),
         });
       }
-      // The text before the show of an episode is its date.
-      Some("PODCAST_SHOW_DETAIL_PAGE") => facts.artists = artist_refs(&group),
-      Some(_) => facts.artists.extend(artist_refs(&group)),
+      Some(_) => {
+        // A plain text before the linked name is the date of an episode.
+        facts.artists.retain(|artist| artist.id.is_some());
+        facts.artists.extend(artist_refs(&group));
+      }
       None if text.is_empty() => {}
       None if index == 0 && is_type_label(text) => facts.label = Some(text.to_owned()),
       None if clock(text).is_some() => facts.duration = clock(text),
@@ -213,19 +216,35 @@ mod tests {
 
   #[test]
   fn the_date_of_an_episode_is_not_an_artist() {
-    let facts = details(&[
-      json!({"text": "Episode"}),
-      json!({"text": " • "}),
-      json!({"text": "2d ago"}),
-      json!({"text": " • "}),
+    for show in [
       link(
         "Show",
         "MPSPPLshow",
         "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE",
       ),
+      link("Show", "UCshow", "MUSIC_PAGE_TYPE_USER_CHANNEL"),
+    ] {
+      let facts = details(&[
+        json!({"text": "Episode"}),
+        json!({"text": " • "}),
+        json!({"text": "2d ago"}),
+        json!({"text": " • "}),
+        show,
+      ]);
+      let names: Vec<_> = facts.artists.iter().map(|a| a.name.as_str()).collect();
+      assert_eq!(names, ["Show"]);
+      assert_eq!(facts.album, None);
+    }
+  }
+
+  #[test]
+  fn the_viewers_of_a_live_stream_are_not_an_album() {
+    let facts = details(&[
+      link("Channel", "UCa", "MUSIC_PAGE_TYPE_USER_CHANNEL"),
+      json!({"text": " • "}),
+      json!({"text": "38 watching"}),
     ]);
-    assert_eq!(facts.artists.len(), 1);
-    assert_eq!(facts.artists[0].name, "Show");
+    assert_eq!(facts.statistics, ["38 watching"]);
     assert_eq!(facts.album, None);
   }
 
