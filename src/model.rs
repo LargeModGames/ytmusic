@@ -8,9 +8,9 @@ use crate::ids::{AlbumId, ChannelId, PlaylistId, SetVideoId, VideoId};
 
 /// The position after a page. Give it to the `_next` method that belongs to the first page.
 ///
-/// It works only with the visitor id of the answer that issued it. To use a stored one in a
-/// later run, also restore the visitor id, see [`Builder::visitor_id`](crate::Builder::visitor_id).
-/// With another visitor id the server can start the list again.
+/// It belongs to the visitor id of the answer that issued it. To use a stored one in a later
+/// run, also restore the visitor id, see [`Builder::visitor_id`](crate::Builder::visitor_id).
+/// With another visitor id, a radio for example starts again.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Continuation(pub(crate) String);

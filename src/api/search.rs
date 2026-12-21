@@ -95,7 +95,8 @@ impl YtMusic {
     result_page(&answer, |item| filter.accepts(item))
   }
 
-  /// The next page of [`YtMusic::search`] or [`YtMusic::search_library`].
+  /// The next page of [`YtMusic::search`] or [`YtMusic::search_library`]. The server can
+  /// repeat rows of an earlier page.
   pub async fn search_next(&self, next: &Continuation) -> Result<Page<Item>> {
     let answer = self
       .send_continuation(ENDPOINT, next.as_str(), Access::Optional)
