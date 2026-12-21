@@ -152,6 +152,11 @@ pub mod playback;
 mod testing;
 mod transport;
 
+/// Compiles the example of the README.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 pub use api::*;
 pub use client::{Builder, YtMusic};
 pub use error::{Error, Result};
