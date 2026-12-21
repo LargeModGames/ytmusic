@@ -7,11 +7,29 @@ use crate::ids::{AlbumId, ChannelId};
 use crate::json::Nav;
 use crate::model::{AlbumRef, ArtistRef};
 
-/// Reads `m:ss` or `h:mm:ss`.
+/// Reads "2 hr 42 min", the form of a podcast episode.
+fn spoken_length(text: &str) -> Option<Duration> {
+  let mut seconds = 0u64;
+  for pair in text.split_whitespace().collect::<Vec<_>>().chunks(2) {
+    let [number, unit] = pair else {
+      return None;
+    };
+    let unit = match *unit {
+      "hr" => 3600,
+      "min" => 60,
+      "sec" => 1,
+      _ => return None,
+    };
+    seconds += u64::from(number.parse::<u32>().ok()?) * unit;
+  }
+  (seconds > 0).then_some(Duration::from_secs(seconds))
+}
+
+/// Reads `m:ss`, `h:mm:ss` or "2 hr 42 min".
 pub(crate) fn clock(text: &str) -> Option<Duration> {
   let parts: Vec<&str> = text.trim().split(':').collect();
   if !(2..=3).contains(&parts.len()) {
-    return None;
+    return spoken_length(text);
   }
   let mut seconds = 0u64;
   for part in parts {
@@ -189,7 +207,17 @@ mod tests {
   fn clocks_and_counts_are_read() {
     assert_eq!(clock("4:51"), Some(Duration::from_secs(291)));
     assert_eq!(clock("1:02:03"), Some(Duration::from_secs(3723)));
-    for bad in ["451", "4:5x", ":30", "1:2:3:4", ""] {
+    assert_eq!(clock("2 hr 42 min"), Some(Duration::from_secs(9720)));
+    assert_eq!(clock("5 min 56 sec"), Some(Duration::from_secs(356)));
+    for bad in [
+      "451",
+      "4:5x",
+      ":30",
+      "1:2:3:4",
+      "",
+      "5 min 56",
+      "53 minutes",
+    ] {
       assert_eq!(clock(bad), None, "{bad:?}");
     }
     assert_eq!(count("1,234 songs"), Some(1234));

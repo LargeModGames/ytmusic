@@ -380,6 +380,26 @@ pub(crate) fn two_row_item(card_json: &Value) -> Option<Item> {
   }))
 }
 
+/// Parses a podcast episode row.
+fn episode(row: &Value) -> Option<Track> {
+  let length = row.list_at("playbackProgress.musicPlaybackProgressRenderer.durationText.runs");
+  Some(Track {
+    video_id: Some(VideoId::new(row.str_at("onTap.watchEndpoint.videoId")?).ok()?),
+    title: row.text_at("title")?,
+    duration: length
+      .iter()
+      .find_map(|run| super::clock(run.str_at("text")?)),
+    thumbnails: row.at("thumbnail").map(thumbnails).unwrap_or_default(),
+    kind: TrackKind::Episode,
+    available: true,
+    plays: details(row.list_at("subtitle.runs"))
+      .statistics
+      .into_iter()
+      .next(),
+    ..Track::default()
+  })
+}
+
 /// Parses one entry of the "up next" panel.
 pub(crate) fn panel_track(entry: &Value) -> Option<Track> {
   let video = entry.at("playlistPanelVideoRenderer").or_else(|| {
@@ -461,6 +481,8 @@ pub(crate) fn items(entries: &[Value]) -> Vec<Item> {
     .filter_map(|entry| {
       if let Some(card) = entry.at("musicTwoRowItemRenderer") {
         two_row_item(card)
+      } else if let Some(row) = entry.at("musicMultiRowListItemRenderer") {
+        episode(row).map(Item::Track)
       } else {
         responsive_item(entry.at("musicResponsiveListItemRenderer")?)
       }
@@ -562,5 +584,28 @@ mod tests {
     } }]);
     let track = responsive_track(&row_with_menu(menu)).unwrap();
     assert_eq!(track.upload_id.as_deref(), Some("t_po_1"));
+  }
+
+  #[test]
+  fn an_episode_row_keeps_its_length_and_skips_its_date() {
+    let row = |id: &str| {
+      json!({ "musicMultiRowListItemRenderer": {
+        "title": { "runs": [{ "text": "Part one" }] },
+        "subtitle": { "runs": [{ "text": "18 views" }, { "text": " • " }, { "text": "Dec 11" }] },
+        "onTap": { "watchEndpoint": { "videoId": id } },
+        "playbackProgress": { "musicPlaybackProgressRenderer": {
+          "durationText": { "runs": [{ "text": " • " }, { "text": "2 hr 42 min" }] }
+        } }
+      } })
+    };
+    let rows = items(&[row("bad id"), row("video-00001")]);
+    let [Item::Track(track)] = rows.as_slice() else {
+      panic!("{rows:?}");
+    };
+    assert_eq!(track.title, "Part one");
+    assert_eq!(track.kind, TrackKind::Episode);
+    assert_eq!(track.duration, Some(std::time::Duration::from_secs(9720)));
+    assert_eq!(track.plays.as_deref(), Some("18 views"));
+    assert!(track.artists.is_empty());
   }
 }
