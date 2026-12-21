@@ -1,0 +1,196 @@
+use std::fmt;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use serde_json::Value;
+use tokio::sync::watch;
+
+use crate::auth::Session;
+use crate::json::Nav;
+use crate::pace::Pace;
+use crate::transport::MUSIC_ORIGIN;
+use crate::Result;
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The client. A clone shares the connections, the session and the request pace.
+#[derive(Clone)]
+pub struct YtMusic {
+  pub(crate) inner: Arc<Inner>,
+}
+
+pub(crate) struct Inner {
+  pub(crate) http: reqwest::Client,
+  pub(crate) base_url: String,
+  pub(crate) region: Option<String>,
+  /// The pace of the catalog and account calls.
+  pub(crate) pace: Pace,
+  /// The pace of the stream lookups, with a cool-down of its own.
+  pub(crate) player_pace: Pace,
+  visitor: Mutex<Option<String>>,
+  session: Mutex<SessionSlot>,
+  changes: watch::Sender<u64>,
+}
+
+#[derive(Default)]
+struct SessionSlot {
+  session: Option<Session>,
+  /// Rises on a sign-in, a sign-out and a switch, so a late answer of the old
+  /// session cannot write into the new one.
+  epoch: u64,
+}
+
+impl fmt::Debug for YtMusic {
+  fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    f.debug_struct("YtMusic")
+      .field("signed_in", &self.is_signed_in())
+      .finish_non_exhaustive()
+  }
+}
+
+/// Options for [`YtMusic`].
+#[derive(Debug, Default)]
+pub struct Builder {
+  session: Option<Session>,
+  region: Option<String>,
+  visitor_id: Option<String>,
+  base_url: Option<String>,
+}
+
+impl Builder {
+  /// Starts signed in.
+  pub fn session(mut self, session: Option<Session>) -> Self {
+    self.session = session;
+    self
+  }
+
+  /// The two-letter country for charts and availability. The default is the
+  /// country of the IP address.
+  pub fn region(mut self, region: impl Into<String>) -> Self {
+    self.region = Some(region.into().to_uppercase());
+    self
+  }
+
+  /// Restores the anonymous visitor of an earlier run, see [`YtMusic::visitor_id`].
+  pub fn visitor_id(mut self, id: Option<String>) -> Self {
+    self.visitor_id = id;
+    self
+  }
+
+  /// Sends the API calls to another host, for example a mock server in a test.
+  pub fn base_url(mut self, url: impl Into<String>) -> Self {
+    self.base_url = Some(url.into());
+    self
+  }
+
+  pub fn build(self) -> Result<YtMusic> {
+    let http = reqwest::Client::builder()
+      .connect_timeout(CONNECT_TIMEOUT)
+      .timeout(TIMEOUT)
+      .redirect(reqwest::redirect::Policy::none())
+      .build()?;
+    Ok(YtMusic {
+      inner: Arc::new(Inner {
+        http,
+        base_url: self.base_url.unwrap_or_else(|| MUSIC_ORIGIN.to_owned()),
+        region: self.region,
+        // One page can need several calls at once. A long crawl stays below 7200 calls an hour.
+        pace: Pace::new(12.0, 2.0),
+        player_pace: Pace::new(8.0, 0.2),
+        visitor: Mutex::new(self.visitor_id),
+        session: Mutex::new(SessionSlot {
+          session: self.session,
+          epoch: 0,
+        }),
+        changes: watch::Sender::new(0),
+      }),
+    })
+  }
+}
+
+impl YtMusic {
+  /// A client without an account.
+  pub fn new() -> Result<Self> {
+    Self::builder().build()
+  }
+
+  pub fn builder() -> Builder {
+    Builder::default()
+  }
+
+  pub fn is_signed_in(&self) -> bool {
+    self.inner.slot().session.is_some()
+  }
+
+  /// The session with the newest cookies. Store it after each [`YtMusic::session_changes`].
+  pub fn session(&self) -> Option<Session> {
+    self.inner.slot().session.clone()
+  }
+
+  /// Signs in, switches the account, or signs out with `None`.
+  pub fn set_session(&self, session: Option<Session>) {
+    {
+      let mut slot = self.inner.slot();
+      slot.session = session;
+      slot.epoch += 1;
+    }
+    self.inner.changes.send_modify(|revision| *revision += 1);
+  }
+
+  /// Wakes up when the session must be stored again, for example after the server
+  /// rotated a cookie.
+  pub fn session_changes(&self) -> watch::Receiver<u64> {
+    self.inner.changes.subscribe()
+  }
+
+  /// The id that the server gave to this client. It keeps recommendations and
+  /// playback stable without an account.
+  pub fn visitor_id(&self) -> Option<String> {
+    self.inner.visitor_id()
+  }
+}
+
+impl Inner {
+  fn slot(&self) -> MutexGuard<'_, SessionSlot> {
+    self.session.lock().unwrap_or_else(PoisonError::into_inner)
+  }
+
+  pub(crate) fn session_snapshot(&self) -> (Option<Session>, u64) {
+    let slot = self.slot();
+    (slot.session.clone(), slot.epoch)
+  }
+
+  /// Changes the session that a request used, unless it was replaced since.
+  pub(crate) fn update_session(&self, epoch: u64, change: impl FnOnce(&mut Session) -> bool) {
+    let changed = {
+      let mut slot = self.slot();
+      let current = slot.epoch == epoch;
+      slot
+        .session
+        .as_mut()
+        .filter(|_| current)
+        .is_some_and(change)
+    };
+    if changed {
+      self.changes.send_modify(|revision| *revision += 1);
+    }
+  }
+
+  pub(crate) fn visitor_id(&self) -> Option<String> {
+    self
+      .visitor
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
+      .clone()
+  }
+
+  pub(crate) fn learn_visitor_id(&self, answer: &Value) {
+    if let Some(id) = answer.str_at("responseContext.visitorData") {
+      let mut visitor = self.visitor.lock().unwrap_or_else(PoisonError::into_inner);
+      if visitor.is_none() {
+        *visitor = Some(id.to_owned());
+      }
+    }
+  }
+}

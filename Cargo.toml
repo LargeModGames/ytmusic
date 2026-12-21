@@ -1,0 +1,46 @@
+[package]
+name = "ytmusic"
+description = "An async client for YouTube Music: search, browse, library, playlists, radio, lyrics and audio streams"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/LargeModGames/spotatui"
+documentation = "https://docs.rs/ytmusic"
+readme = "README.md"
+keywords = ["youtube-music", "youtube", "music", "api", "innertube"]
+categories = ["api-bindings", "multimedia::audio"]
+
+[features]
+default = ["rustls-tls"]
+# One TLS backend is necessary. A host that already enables one on its own
+# `reqwest` 0.12 can turn the default features off.
+rustls-tls = ["reqwest/rustls-tls-native-roots"]
+rustls-tls-webpki-roots = ["reqwest/rustls-tls-webpki-roots"]
+native-tls = ["reqwest/native-tls"]
+# The desktop sign-in: a Chromium-family or Firefox browser with a profile of
+# its own. Phones use `Session::from_cookies` with the cookies of a web view.
+browser-login = ["dep:tokio-tungstenite", "dep:futures-util", "dep:tempfile", "tokio/process", "tokio/fs"]
+
+[dependencies]
+bytes = "1"
+futures-core = "0.3"
+log = "0.4"
+percent-encoding = "2.3"
+reqwest = { version = "0.12", default-features = false, features = ["gzip", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.11"
+thiserror = "2"
+tokio = { version = "1.44", features = ["rt", "sync", "time"] }
+url = "2.5"
+futures-util = { version = "0.3", optional = true, default-features = false, features = ["sink", "std"] }
+tempfile = { version = "3", optional = true }
+tokio-tungstenite = { version = "0.30", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.44", features = ["io-util", "macros", "net", "rt-multi-thread", "test-util"] }
+
+[package.metadata.docs.rs]
+all-features = true
