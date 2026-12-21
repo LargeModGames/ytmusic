@@ -199,7 +199,9 @@ fn first_rows<'a>(id: &PlaylistId, answer: &'a Value) -> Result<&'a [Value]> {
   let shelf = contents
     .list_at("twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents")
     .iter()
-    .find_map(|section| section.at("musicPlaylistShelfRenderer"));
+    .find_map(|section| section.at("musicPlaylistShelfRenderer"))
+    // A shelf without entries tells that it is empty.
+    .filter(|shelf| shelf.at("contents").or(shelf.at("emptyState")).is_some());
   match shelf {
     Some(shelf) => Ok(shelf.list_at("contents")),
     None
@@ -576,6 +578,17 @@ mod tests {
     let page = client.playlist(&list()).await.unwrap();
     assert_eq!((page.owned, page.playlist.title.as_str()), (false, ""));
     let result = client.playlist(&list()).await;
+    assert!(matches!(result, Err(Error::Shape(_))));
+  }
+
+  #[tokio::test]
+  async fn a_shelf_without_entries_is_empty_only_when_it_says_so() {
+    let mut page = fixture("doc_playlist_owned");
+    let shelf = &mut page["contents"]["twoColumnBrowseResultsRenderer"]["secondaryContents"]
+      ["sectionListRenderer"]["contents"][0]["musicPlaylistShelfRenderer"];
+    *shelf = json!({ "newContents": [] });
+    let mock = Mock::start([Reply::json(&page)]).await;
+    let result = mock.signed_in().playlist(&list()).await;
     assert!(matches!(result, Err(Error::Shape(_))));
   }
 
