@@ -33,7 +33,7 @@ const walk = (o, key) => {
   if (o && typeof o === 'object') { const r = {}; for (const [k, v] of Object.entries(o)) { if (DROP.test(k)) continue; if (k === 'responseContext') { r[k] = { visitorData: 'visitor-data' }; continue } r[k] = walk(v, k) } return r }
   if (typeof o !== 'string') return o;
   if (/^(text|simpleText|content|label|title|lyricLine|sourceMessage)$/.test(key)) return text(o);
-  if (/^(continuation|token|params|feedbackToken|formEntityKey|formItemEntityKey|opaqueToken|entityId)$/.test(key)) return pick('token', o, n => key + '-' + n);
+  if (/^(continuation|token|params|feedbackToken|videoPlaybackPositionFeedbackToken|formEntityKey|formItemEntityKey|opaqueToken|entityId)$/.test(key)) return pick('token', o, n => key + '-' + n);
   if (/^https?:|^\/\//.test(o)) return url(o);
   if (/Ids?$|^playlistSetVideoId$|^setVideoId$/.test(key)) { if (/[sS]etVideoId$/.test(key)) return pick('set', o, n => 'SET' + pad(n, 13)); return id(o) }
   if (/^query$/.test(key)) return 'query';
