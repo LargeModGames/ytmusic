@@ -126,9 +126,11 @@ impl PlaylistId {
     self.0.starts_with("OLAK5uy_")
   }
 
-  /// True for a playlist that the server makes for each listener or seed.
+  /// True for a mix that the server makes for each listener or seed. It has no
+  /// end, and most have no page: read it with [`YtMusic::watch`](crate::YtMusic::watch).
+  /// The curated `RDCLAK` playlists are not among them.
   pub fn is_generated(&self) -> bool {
-    self.0.starts_with("RD")
+    self.0.starts_with("RD") && !self.0.starts_with("RDCLAK5uy_")
   }
 }
 
@@ -141,6 +143,13 @@ mod tests {
     assert_eq!(PlaylistId::new("VLPLabc").unwrap().as_str(), "PLabc");
     assert_eq!(PlaylistId::new("PLabc").unwrap().browse_id(), "VLPLabc");
     assert_eq!(ChannelId::new("MPLAUCabc").unwrap().as_str(), "UCabc");
+  }
+
+  #[test]
+  fn a_curated_playlist_is_no_mix() {
+    let is_mix = |id: &str| PlaylistId::new(id).unwrap().is_generated();
+    assert!(is_mix("RDAMVMvideo") && is_mix("RDTMAK5uy_a") && is_mix("RDEMa"));
+    assert!(!is_mix("RDCLAK5uy_a") && !is_mix("PLa"));
   }
 
   #[test]
