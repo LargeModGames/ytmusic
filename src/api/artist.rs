@@ -89,7 +89,7 @@ fn watch_target(button: Option<&Value>) -> Option<WatchTarget> {
 
 /// Names a shelf by its cards and its "more" target. The English title decides only
 /// between videos and live performances, which are the same cards.
-fn section_of(section: &Value, shelf: &Shelf, own_ids: [&ChannelId; 2]) -> ArtistSection {
+fn section_of(section: &Value, shelf: &Shelf) -> ArtistSection {
   let more = shelf.more.as_ref();
   match shelf.items.first() {
     // A shelf of videos can hold cards of episodes too.
@@ -114,14 +114,11 @@ fn section_of(section: &Value, shelf: &Shelf, own_ids: [&ChannelId; 2]) -> Artis
         _ => ArtistSection::Albums,
       }
     }
-    Some(Item::Playlist(list)) => {
-      let author = list.author.as_ref().and_then(|author| author.id.as_ref());
-      if author.is_some_and(|author| own_ids.contains(&author)) {
-        ArtistSection::Playlists
-      } else {
-        ArtistSection::FeaturedOn
-      }
+    // Only the editors of the service have no link, and they make the "Featured on" lists.
+    Some(Item::Playlist(list)) if list.author.as_ref().is_some_and(|by| by.id.is_some()) => {
+      ArtistSection::Playlists
     }
+    Some(Item::Playlist(_)) => ArtistSection::FeaturedOn,
     Some(Item::Podcast(_)) => ArtistSection::Podcasts,
     Some(Item::Artist(_)) => ArtistSection::Related,
     None => ArtistSection::Other,
@@ -147,7 +144,7 @@ fn artist_page(id: &ChannelId, page: &Value, signed_in: bool) -> Result<ArtistPa
     .filter_map(|section| {
       let shelf = shelf(section)?;
       Some(ArtistShelf {
-        section: section_of(section, &shelf, [id, &subscribe_id]),
+        section: section_of(section, &shelf),
         shelf,
       })
     })
@@ -320,7 +317,7 @@ mod tests {
       } }
     ] } });
     let shelf = shelf(&section).unwrap();
-    let section = section_of(&section, &shelf, [&id(), &id()]);
+    let section = section_of(&section, &shelf);
     assert_eq!(section, ArtistSection::Videos);
   }
 
@@ -332,6 +329,33 @@ mod tests {
     let mock = Mock::start([Reply::json(&page)]).await;
     let page = mock.guest().artist(&id()).await.unwrap();
     assert_eq!(page.shelves.len(), 4);
+  }
+
+  #[test]
+  fn a_channel_can_show_the_playlists_of_others() {
+    let section = json!({ "musicCarouselShelfRenderer": { "contents": [
+      { "musicTwoRowItemRenderer": {
+        "title": { "runs": [{ "text": "One" }] },
+        "subtitle": { "runs": [{ "text": "Playlist" }, { "text": " • " }, {
+          "text": "Other",
+          "navigationEndpoint": { "browseEndpoint": {
+            "browseId": "UCother",
+            "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+              "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+            } }
+          } }
+        }] },
+        "navigationEndpoint": { "browseEndpoint": {
+          "browseId": "VLPLa",
+          "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+            "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+          } }
+        } }
+      } }
+    ] } });
+    let shelf = shelf(&section).unwrap();
+    let section = section_of(&section, &shelf);
+    assert_eq!(section, ArtistSection::Playlists);
   }
 
   #[test]
@@ -360,7 +384,7 @@ mod tests {
       } }))
       .unwrap()
     };
-    let section = |shelf: &Shelf| section_of(&Value::Null, shelf, [&id(), &id()]);
+    let section = |shelf: &Shelf| section_of(&Value::Null, shelf);
     let albums = shelf(Some("ggMIegYIARoCAQI%3D"), "2025");
     assert_eq!(section(&albums), ArtistSection::Albums);
     let singles = shelf(Some("ggMIegYIAhoCAQI%3D"), "2025");
