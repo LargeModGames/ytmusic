@@ -631,4 +631,17 @@ mod tests {
     let next = client.browse_next(&page.next.unwrap()).await.unwrap();
     assert_eq!(next.items[0].items.len(), 100);
   }
+
+  #[tokio::test]
+  #[ignore = "calls the live service"]
+  async fn a_live_podcast_show_continues() {
+    let client = YtMusic::new().unwrap();
+    let target = BrowseTarget::new("MPSPPLrAXtmErZgOdP_8GztsuKi9nrraNbKKp4", None);
+    pause().await;
+    let page = client.browse(&target).await.unwrap();
+    assert!(page.title.is_some());
+    pause().await;
+    let next = client.browse_next(&page.shelves.next.unwrap()).await;
+    assert!(!next.unwrap().items[0].items.is_empty());
+  }
 }
