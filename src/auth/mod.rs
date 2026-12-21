@@ -49,9 +49,6 @@ pub struct Session {
   /// The browser that signed in. The server sees the same one on each call.
   #[serde(default)]
   user_agent: Option<String>,
-  /// The id of the Google login inside the web session. It is a part of the signature.
-  #[serde(default)]
-  user_session_id: Option<String>,
 }
 
 impl fmt::Debug for Session {
@@ -72,7 +69,6 @@ impl Session {
       cookies: Vec::new(),
       identity: Identity::default(),
       user_agent: None,
-      user_session_id: None,
     };
     for cookie in cookies {
       if cookie.is_for_youtube() {
@@ -109,9 +105,6 @@ impl Session {
 
   /// Selects another login or channel of the same web session.
   pub fn with_identity(mut self, identity: Identity) -> Self {
-    if identity.auth_user != self.identity.auth_user {
-      self.user_session_id = None;
-    }
     self.identity = identity;
     self
   }
@@ -167,19 +160,6 @@ impl Session {
     changed
   }
 
-  /// Learns the login id from the `datasyncId` of an answer: `<page>||<login>` or `<login>||`.
-  pub(crate) fn learn_data_sync_id(&mut self, id: &str) -> bool {
-    let Some((first, second)) = id.split_once("||") else {
-      return false;
-    };
-    let login = if second.is_empty() { first } else { second };
-    if login.is_empty() || self.user_session_id.as_deref() == Some(login) {
-      return false;
-    }
-    self.user_session_id = Some(login.to_owned());
-    true
-  }
-
   /// The `Cookie` header for a YouTube host.
   pub(crate) fn cookie_header(&self) -> String {
     let mut header = String::new();
@@ -208,12 +188,7 @@ impl Session {
     let parts: Vec<String> = secrets
       .into_iter()
       .filter_map(|(scheme, secret)| {
-        let hash = sign::api_hash(
-          secret?,
-          origin,
-          unix_seconds,
-          self.user_session_id.as_deref(),
-        );
+        let hash = sign::api_hash(secret?, origin, unix_seconds);
         Some(format!("{scheme} {hash}"))
       })
       .collect();
@@ -268,18 +243,5 @@ pub(crate) mod tests {
     assert!(!session.merge_set_cookies([removal, foreign].into_iter()));
     assert_eq!(session.value("SID"), Some("new"));
     assert_eq!(session.value("SAPISID"), Some("api-secret"));
-  }
-
-  #[test]
-  fn the_login_id_is_read_from_both_forms() {
-    let mut session = session();
-    assert!(session.learn_data_sync_id("123||"));
-    assert!(!session.learn_data_sync_id("999||123"));
-    assert!(!session.learn_data_sync_id("||"));
-    let header = session
-      .authorization("https://music.youtube.com", 1)
-      .unwrap();
-    assert!(header.starts_with("SAPISIDHASH 1_"));
-    assert!(header.ends_with("_u"));
   }
 }

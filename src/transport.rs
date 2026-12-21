@@ -257,13 +257,8 @@ impl YtMusic {
     }
     let answer = answer.ok_or(Error::Shape("the answer is not JSON"))?;
     inner.learn_visitor_id(&answer);
-    if session.is_some() {
-      if let Some(id) = answer.str_at("responseContext.mainAppWebResponseContext.datasyncId") {
-        inner.update_session(epoch, |s| s.learn_data_sync_id(id));
-      }
-      if call.access == Access::Account && asks_for_sign_in(&answer) {
-        return Err(Error::SessionExpired);
-      }
+    if session.is_some() && call.access == Access::Account && asks_for_sign_in(&answer) {
+      return Err(Error::SessionExpired);
     }
     Ok(answer)
   }
