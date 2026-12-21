@@ -1,0 +1,251 @@
+{
+ "contents": {
+  "singleColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "tabIdentifier": "FEmusic_liked",
+      "selected": true,
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "gridRenderer": {
+              "items": [
+               {
+                "musicTwoRowItemRenderer": {
+                 "title": {
+                  "runs": [
+                   {
+                    "text": "First Light",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "MPREb_first",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 },
+                 "subtitle": {
+                  "runs": [
+                   {
+                    "text": "Album"
+                   },
+                   {
+                    "text": " • "
+                   },
+                   {
+                    "text": "Ann Band",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "UCann",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      }
+                     }
+                    }
+                   },
+                   {
+                    "text": " • "
+                   },
+                   {
+                    "text": "2021"
+                   }
+                  ]
+                 },
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseId": "MPREb_first",
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                    }
+                   }
+                  }
+                 },
+                 "thumbnailRenderer": {
+                  "musicThumbnailRenderer": {
+                   "thumbnail": {
+                    "thumbnails": [
+                     {
+                      "url": "https://lh3.googleusercontent.com/first-light=w60-h60-l90-rj",
+                      "width": 60,
+                      "height": 60
+                     },
+                     {
+                      "url": "https://lh3.googleusercontent.com/first-light=w120-h120-l90-rj",
+                      "width": 120,
+                      "height": 120
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 "thumbnailOverlay": {
+                  "musicItemThumbnailOverlayRenderer": {
+                   "content": {
+                    "musicPlayButtonRenderer": {
+                     "playNavigationEndpoint": {
+                      "watchPlaylistEndpoint": {
+                       "playlistId": "OLAK5uy_first"
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               },
+               {
+                "unknownRenderer": {}
+               },
+               {
+                "musicTwoRowItemRenderer": {
+                 "title": {
+                  "runs": [
+                   {
+                    "text": "One Song",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "MPREb_one",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 },
+                 "subtitle": {
+                  "runs": [
+                   {
+                    "text": "Single"
+                   },
+                   {
+                    "text": " • "
+                   },
+                   {
+                    "text": "Bob",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "UCbob",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      }
+                     }
+                    }
+                   },
+                   {
+                    "text": " • "
+                   },
+                   {
+                    "text": "1999"
+                   }
+                  ]
+                 },
+                 "navigationEndpoint": {
+                  "browseEndpoint": {
+                   "browseId": "MPREb_one",
+                   "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": {
+                     "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                    }
+                   }
+                  }
+                 },
+                 "thumbnailRenderer": {
+                  "musicThumbnailRenderer": {
+                   "thumbnail": {
+                    "thumbnails": [
+                     {
+                      "url": "https://lh3.googleusercontent.com/one-song=w60-h60-l90-rj",
+                      "width": 60,
+                      "height": 60
+                     },
+                     {
+                      "url": "https://lh3.googleusercontent.com/one-song=w120-h120-l90-rj",
+                      "width": 120,
+                      "height": 120
+                     }
+                    ]
+                   }
+                  }
+                 },
+                 "menu": {
+                  "menuRenderer": {
+                   "items": [
+                    {
+                     "menuNavigationItemRenderer": {
+                      "icon": {
+                       "iconType": "MIX"
+                      },
+                      "navigationEndpoint": {
+                       "watchPlaylistEndpoint": {
+                        "playlistId": "RDAMPLOLAK5uy_one"
+                       }
+                      }
+                     }
+                    },
+                    {
+                     "menuNavigationItemRenderer": {
+                      "icon": {
+                       "iconType": "MUSIC_SHUFFLE"
+                      },
+                      "navigationEndpoint": {
+                       "watchPlaylistEndpoint": {
+                        "playlistId": "OLAK5uy_one"
+                       }
+                      }
+                     }
+                    }
+                   ]
+                  }
+                 }
+                }
+               }
+              ]
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    },
+    {
+     "tabRenderer": {
+      "tabIdentifier": "FEmusic_library_uploads",
+      "selected": false,
+      "content": {
+       "sectionListRenderer": {
+        "continuations": [
+         {
+          "nextContinuationData": {
+           "continuation": "other-tab"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}
