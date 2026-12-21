@@ -97,6 +97,10 @@ fn section_of(section: &Value, shelf: &Shelf) -> ArtistSection {
       ArtistSection::Episodes
     }
     Some(Item::Track(_)) if section.get("musicShelfRenderer").is_some() => ArtistSection::TopSongs,
+    // The songs of this artist that the account saved.
+    Some(Item::Track(_)) if more.is_some_and(|more| more.browse_id.starts_with("MPLA")) => {
+      ArtistSection::Other
+    }
     Some(Item::Track(_)) => {
       let is_playlist = more.is_some_and(|more| more.browse_id.starts_with("VL"));
       if !is_playlist && shelf.title == "Live performances" {
@@ -356,6 +360,24 @@ mod tests {
     let shelf = shelf(&section).unwrap();
     let section = section_of(&section, &shelf);
     assert_eq!(section, ArtistSection::Playlists);
+  }
+
+  #[test]
+  fn the_saved_songs_of_the_account_are_not_a_video_shelf() {
+    let section = json!({ "musicCarouselShelfRenderer": {
+      "header": { "musicCarouselShelfBasicHeaderRenderer": {
+        "moreContentButton": { "buttonRenderer": { "navigationEndpoint": {
+          "browseEndpoint": { "browseId": "MPLAUCa", "params": "p" }
+        } } }
+      } },
+      "contents": [{ "musicTwoRowItemRenderer": {
+        "title": { "runs": [{ "text": "One" }] },
+        "navigationEndpoint": { "watchEndpoint": { "videoId": "video-00001" } }
+      } }]
+    } });
+    let shelf = shelf(&section).unwrap();
+    let section = section_of(&section, &shelf);
+    assert_eq!(section, ArtistSection::Other);
   }
 
   #[test]
