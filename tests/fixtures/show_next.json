@@ -1,0 +1,185 @@
+{
+ "responseContext": {
+  "visitorData": "visitor-data"
+ },
+ "continuationContents": {
+  "musicShelfContinuation": {
+   "contents": [
+    {
+     "musicMultiRowListItemRenderer": {
+      "thumbnail": {
+       "musicThumbnailRenderer": {
+        "thumbnail": {
+         "thumbnails": [
+          {
+           "url": "https://i.ytimg.com/vi/video-00001/sddefault.jpg",
+           "width": 400,
+           "height": 225
+          },
+          {
+           "url": "https://i.ytimg.com/vi/video-00002/sddefault.jpg",
+           "width": 800,
+           "height": 450
+          }
+         ]
+        },
+        "thumbnailCrop": "MUSIC_THUMBNAIL_CROP_UNSPECIFIED",
+        "thumbnailScale": "MUSIC_THUMBNAIL_SCALE_ASPECT_FIT"
+       }
+      },
+      "overlay": {
+       "musicItemThumbnailOverlayRenderer": {
+        "content": {
+         "musicPlayButtonRenderer": {
+          "playNavigationEndpoint": {
+           "watchEndpoint": {
+            "videoId": "video-00001",
+            "params": "params-1",
+            "watchEndpointMusicSupportedConfigs": {
+             "watchEndpointMusicConfig": {
+              "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+             }
+            }
+           }
+          },
+          "playIcon": {
+           "iconType": "PLAY_ARROW"
+          },
+          "pauseIcon": {
+           "iconType": "PAUSE"
+          },
+          "playingIcon": {
+           "iconType": "VOLUME_UP"
+          },
+          "activeScaleFactor": 1,
+          "buttonSize": "MUSIC_PLAY_BUTTON_SIZE_SMALL"
+         }
+        },
+        "contentPosition": "MUSIC_ITEM_THUMBNAIL_OVERLAY_CONTENT_POSITION_CENTERED",
+        "displayStyle": "MUSIC_ITEM_THUMBNAIL_OVERLAY_DISPLAY_STYLE_PERSISTENT"
+       }
+      },
+      "onTap": {
+       "watchEndpoint": {
+        "videoId": "video-00001",
+        "params": "params-1",
+        "watchEndpointMusicSupportedConfigs": {
+         "watchEndpointMusicConfig": {
+          "musicVideoType": "MUSIC_VIDEO_TYPE_PODCAST_EPISODE"
+         }
+        }
+       }
+      },
+      "menu": {
+       "menuRenderer": {
+        "items": [
+         {
+          "menuServiceItemDownloadRenderer": {
+           "serviceEndpoint": {
+            "offlineVideoEndpoint": {
+             "videoId": "video-00001",
+             "onAddCommand": {
+              "getDownloadActionCommand": {
+               "videoId": "video-00001",
+               "params": "params-2"
+              }
+             }
+            }
+           }
+          }
+         }
+        ]
+       }
+      },
+      "subtitle": {
+       "runs": [
+        {
+         "text": "2.1M views"
+        },
+        {
+         "text": " • "
+        },
+        {
+         "text": "Text 1"
+        }
+       ]
+      },
+      "playbackProgress": {
+       "musicPlaybackProgressRenderer": {
+        "playbackProgressPercentage": 0,
+        "playbackProgressText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "Text 2"
+          }
+         ]
+        },
+        "videoPlaybackPositionFeedbackToken": "videoPlaybackPositionFeedbackToken-3",
+        "durationText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "Text 2"
+          }
+         ]
+        },
+        "playedText": {
+         "runs": [
+          {
+           "text": " • "
+          },
+          {
+           "text": "Text 3"
+          }
+         ]
+        }
+       }
+      },
+      "title": {
+       "runs": [
+        {
+         "text": "Text 4",
+         "navigationEndpoint": {
+          "browseEndpoint": {
+           "browseId": "MPEDvideo-00001",
+           "browseEndpointContextSupportedConfigs": {
+            "browseEndpointContextMusicConfig": {
+             "pageType": "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE"
+            }
+           }
+          }
+         }
+        }
+       ]
+      },
+      "description": {
+       "runs": [
+        {
+         "text": "Text 5"
+        }
+       ]
+      },
+      "displayStyle": "MUSIC_MULTI_ROW_LIST_ITEM_DISPLAY_STYLE_DETAILED"
+     }
+    }
+   ],
+   "continuations": [
+    {
+     "nextContinuationData": {
+      "continuation": "continuation-4"
+     }
+    }
+   ],
+   "shelfDivider": {
+    "musicShelfDividerRenderer": {
+     "hidden": true
+    }
+   }
+  }
+ }
+}

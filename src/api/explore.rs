@@ -2,7 +2,9 @@ use serde_json::{json, Value};
 
 use crate::json::Nav;
 use crate::model::{BrowseTarget, Category, Continuation, Item, Page, Shelf};
-use crate::parse::{appended_rows, browse_target, continuation, items, section_list, shelf};
+use crate::parse::{
+  appended_rows, browse_target, continuation, header_sections, items, section_list, shelf,
+};
 use crate::transport::{Access, Call};
 use crate::{Error, Result, YtMusic};
 
@@ -70,9 +72,13 @@ fn untitled(rows: &[Value]) -> Option<Shelf> {
 fn shelves(list: &Value) -> Page<Shelf> {
   let sections = list.list_at("contents");
   let single = match sections {
-    [only] => ["gridRenderer", "musicPlaylistShelfRenderer"]
-      .iter()
-      .find_map(|name| only.get(name)),
+    [only] => [
+      "gridRenderer",
+      "musicPlaylistShelfRenderer",
+      "musicShelfRenderer",
+    ]
+    .iter()
+    .find_map(|name| only.get(name)),
     _ => None,
   };
   Page {
@@ -103,13 +109,17 @@ fn next_shelves(answer: &Value) -> Result<Page<Shelf>> {
   if let Some(list) = answer.at("continuationContents.sectionListContinuation") {
     return Ok(shelves(list));
   }
-  let (list, rows) = match answer.at("continuationContents.gridContinuation") {
-    Some(grid) => (grid, grid.list_at("items")),
-    None => (answer, appended_rows(answer)),
+  let (list, rows) = if let Some(grid) = answer.at("continuationContents.gridContinuation") {
+    (grid, grid.list_at("items"))
+  } else if let Some(shelf) = answer.at("continuationContents.musicShelfContinuation") {
+    (shelf, shelf.list_at("contents"))
+  } else {
+    let rows = appended_rows(answer);
+    if rows.is_empty() {
+      return Err(Error::Shape("a next page without rows"));
+    }
+    (answer, rows)
   };
-  if rows.is_empty() && answer.get("continuationContents").is_none() {
-    return Err(Error::Shape("a next page without rows"));
-  }
   Ok(Page {
     items: untitled(rows).into_iter().collect(),
     next: continuation(list, rows),
@@ -234,7 +244,13 @@ impl YtMusic {
   pub async fn browse(&self, target: &BrowseTarget) -> Result<BrowsePage> {
     let page = read_page(self, &target.browse_id, target.params.as_deref()).await?;
     Ok(BrowsePage {
-      title: page.text_at("header.musicHeaderRenderer.title"),
+      title: page
+        .text_at("header.musicHeaderRenderer.title")
+        .or_else(|| {
+          header_sections(&page)
+            .iter()
+            .find_map(|section| section.text_at("musicResponsiveHeaderRenderer.title"))
+        }),
       shelves: first_shelves(&page)?,
     })
   }
@@ -274,6 +290,7 @@ pub(super) async fn all_items(client: &YtMusic, target: &BrowseTarget) -> Result
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::model::TrackKind;
   use crate::testing::{fixture, Mock, Reply};
 
   const SECTIONS: &str =
@@ -482,6 +499,34 @@ mod tests {
       .unwrap();
     assert!(matches!(next.items[0].items[0], Item::Track(_)));
     assert_eq!(next.next, None);
+  }
+
+  #[tokio::test]
+  async fn a_podcast_show_is_one_shelf_that_continues() {
+    let mock = mock(&["show", "show_next"]).await;
+    let client = mock.guest();
+    let target = BrowseTarget::new("MPSPPLa", None);
+    let page = client.browse(&target).await.unwrap();
+    assert!(page.title.is_some());
+    assert_eq!(page.shelves.items[0].items.len(), 2);
+    let next = client
+      .browse_next(&page.shelves.next.unwrap())
+      .await
+      .unwrap();
+    let Item::Track(episode) = &next.items[0].items[0] else {
+      panic!("{next:?}");
+    };
+    assert_eq!(episode.kind, TrackKind::Episode);
+    assert!(next.next.is_some());
+  }
+
+  #[tokio::test]
+  async fn a_next_page_of_an_unknown_form_is_an_error() {
+    let answer = json!({ "continuationContents": { "otherContinuation": { "contents": [{}] } } });
+    let mock = Mock::start([Reply::json(&answer)]).await;
+    let next = Continuation::from_token("t");
+    let result = mock.guest().browse_next(&next).await;
+    assert!(matches!(result, Err(Error::Shape(_))), "{result:?}");
   }
 
   #[tokio::test]
