@@ -46,12 +46,12 @@ impl Pace {
     let wait = {
       let mut state = self.state();
       let now = Instant::now();
-      if let Some(until) = state.blocked_until {
-        if now < until {
-          return Err(Error::RateLimited {
-            retry_after: Some(until - now),
-          });
-        }
+      if let Some(until) = state.blocked_until
+        && now < until
+      {
+        return Err(Error::RateLimited {
+          retry_after: Some(until - now),
+        });
       }
       let earned = (now - state.counted_at).as_secs_f64() * state.rate;
       state.tokens = (state.tokens + earned).min(state.burst) - 1.0;

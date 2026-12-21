@@ -2,7 +2,8 @@
 name = "ytmusic"
 description = "An async client for YouTube Music: search, browse, library, playlists, radio, lyrics and audio streams"
 version = "0.1.0"
-edition = "2021"
+authors = ["LargeModGames <LargeModGames@gmail.com>"]
+edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
 documentation = "https://docs.rs/ytmusic"

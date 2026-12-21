@@ -87,11 +87,11 @@ impl Browser {
 
   /// A snap can write only below its own folder.
   fn profile_folder(&self, folder: &Path) -> PathBuf {
-    if self.program.starts_with("/snap/bin") {
-      if let (Some(home), Some(snap)) = (std::env::var_os("HOME"), self.program.file_name()) {
-        let snap = Path::new(&home).join("snap").join(snap);
-        return snap.join("common").join(PROFILE);
-      }
+    if self.program.starts_with("/snap/bin")
+      && let (Some(home), Some(snap)) = (std::env::var_os("HOME"), self.program.file_name())
+    {
+      let snap = Path::new(&home).join("snap").join(snap);
+      return snap.join("common").join(PROFILE);
     }
     folder.join(PROFILE)
   }
@@ -172,10 +172,10 @@ impl Browser {
       let text = tokio::fs::read_to_string(&port_file)
         .await
         .unwrap_or_default();
-      if let Some(address) = self.control_address(&text) {
-        if let Ok((socket, _)) = connect_async(address).await {
-          return Ok((Control { socket, last_id: 0 }, process));
-        }
+      if let Some(address) = self.control_address(&text)
+        && let Ok((socket, _)) = connect_async(address).await
+      {
+        return Ok((Control { socket, last_id: 0 }, process));
       }
       sleep(POLL).await;
     }
