@@ -40,6 +40,16 @@ impl SearchFilter {
       Self::Profiles => "EgWKAQJYAWoMEA4QChADEAQQCRAF",
     }
   }
+
+  fn accepts(self, item: &Item) -> bool {
+    match self {
+      Self::Songs | Self::Videos | Self::Episodes => matches!(item, Item::Track(_)),
+      Self::Albums => matches!(item, Item::Album(_)),
+      Self::Artists | Self::Profiles => matches!(item, Item::Artist(_)),
+      Self::FeaturedPlaylists | Self::CommunityPlaylists => matches!(item, Item::Playlist(_)),
+      Self::Podcasts => matches!(item, Item::Podcast(_)),
+    }
+  }
 }
 
 /// The result of a search over all kinds.
@@ -69,7 +79,8 @@ impl YtMusic {
       return Ok(Page::default());
     }
     let body = json!({ "query": query, "params": filter.params() });
-    result_page(&self.send(Call::read(ENDPOINT, body)).await?)
+    let answer = self.send(Call::read(ENDPOINT, body)).await?;
+    result_page(&answer, |item| filter.accepts(item))
   }
 
   pub async fn search_next(&self, next: &Continuation) -> Result<Page<Item>> {
@@ -97,7 +108,7 @@ impl YtMusic {
       return Ok(Page::default());
     }
     let body = json!({ "query": query, "params": LIBRARY_PARAMS });
-    result_page(&self.send(Call::account(ENDPOINT, body)).await?)
+    result_page(&self.send(Call::account(ENDPOINT, body)).await?, |_| true)
   }
 
   /// Completes a query, and names a few items that match it.
@@ -141,25 +152,31 @@ fn is_empty_answer(sections: &[Value]) -> bool {
     .any(|entry| entry.at("messageRenderer.text").is_some())
 }
 
-/// Joins the result shelves of a page.
-fn result_page(answer: &Value) -> Result<Page<Item>> {
+/// Joins the wanted rows of all groups.
+fn result_page(answer: &Value, wanted: impl Fn(&Item) -> bool) -> Result<Page<Item>> {
   let sections = sections(answer)?;
-  let mut parts = sections
-    .iter()
-    .filter_map(|section| section.at("musicShelfRenderer"))
-    .map(shelf_page);
-  let Some(mut page) = parts.next() else {
-    return if is_empty_answer(sections) {
-      Ok(Page::default())
-    } else {
-      Err(Error::Shape("search results"))
+  let mut page = Page::default();
+  let mut readable = is_empty_answer(sections);
+  for section in sections {
+    let group = section
+      .at("musicShelfRenderer")
+      .or_else(|| section.at("itemSectionRenderer"));
+    let Some(mut part) = group.map(shelf_page) else {
+      continue;
     };
-  };
-  for part in parts {
-    page.items.extend(part.items);
-    page.next = page.next.or(part.next);
+    readable |= !part.items.is_empty();
+    // The server can fill a short page with a group of another kind.
+    part.items.retain(&wanted);
+    if !part.items.is_empty() {
+      page.items.extend(part.items);
+      page.next = page.next.or(part.next);
+    }
   }
-  Ok(page)
+  if readable {
+    Ok(page)
+  } else {
+    Err(Error::Shape("search results"))
+  }
 }
 
 fn overview(answer: &Value) -> Result<SearchOverview> {
@@ -387,6 +404,33 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn a_group_of_another_kind_is_left_out_with_its_next_page() {
+    let mock = mock("search_songs").await;
+    let page = mock
+      .guest()
+      .search("two words", SearchFilter::FeaturedPlaylists)
+      .await;
+    assert_eq!(page.unwrap(), Page::default());
+  }
+
+  #[tokio::test]
+  async fn a_page_without_a_readable_row_is_an_error() {
+    let mut answer = fixture("search_songs");
+    *answer.pointer_mut(ROWS).unwrap() = json!([{ "newRenderer": {} }]);
+    let mock = Mock::start([Reply::json(&answer)]).await;
+    let page = mock.guest().search("two words", SearchFilter::Songs).await;
+    assert!(matches!(page, Err(Error::Shape(_))), "{page:?}");
+  }
+
+  #[tokio::test]
+  async fn a_library_search_reads_results_without_a_group() {
+    let mock = mock("search_all").await;
+    let page = mock.signed_in().search_library("two words").await.unwrap();
+    assert_eq!(page.items.len(), 6);
+    assert!(matches!(page.items[2], Item::Album(_)), "{page:?}");
+  }
+
+  #[tokio::test]
   async fn an_unknown_answer_is_an_error() {
     let unknown = json!({ "contents": { "tabbedSearchResultsRenderer": { "tabs": [{ "tabRenderer": {
       "content": { "sectionListRenderer": { "contents": [{ "newRenderer": {} }] } } } }] } } });
@@ -599,16 +643,9 @@ mod tests {
       let page = client.search("jazz", filter).await.unwrap();
       assert!(!page.items.is_empty(), "{filter:?}");
       for item in &page.items {
-        let expected = match filter {
-          Songs | Videos | Episodes => {
-            matches!(item, Item::Track(t) if t.video_id.is_some() && !t.artists.is_empty())
-          }
-          Albums => matches!(item, Item::Album(_)),
-          Artists | Profiles => matches!(item, Item::Artist(_)),
-          FeaturedPlaylists | CommunityPlaylists => matches!(item, Item::Playlist(_)),
-          Podcasts => matches!(item, Item::Podcast(_)),
-        };
-        assert!(expected, "{filter:?}: {item:?}");
+        if let Item::Track(track) = item {
+          assert!(track.video_id.is_some() && !track.artists.is_empty());
+        }
       }
       next = next.or(page.next);
       tokio::time::sleep(LIVE_PAUSE).await;
