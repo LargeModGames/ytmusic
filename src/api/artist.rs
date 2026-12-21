@@ -412,11 +412,13 @@ mod tests {
   async fn a_live_artist_has_songs_and_releases() {
     let client = YtMusic::new().unwrap();
     let id = ChannelId::new("UCr_iyUANcn9OX_yy9piYoLw").unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let page = client.artist(&id).await.unwrap();
     assert!(!page.artist.name.is_empty());
     assert!(page.shuffle.is_some() && page.radio.is_some());
     assert!(page.shelf(ArtistSection::TopSongs).is_some());
     let shelf = page.shelf(ArtistSection::Albums).unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     let albums = client.artist_releases(shelf.more.as_ref().unwrap()).await;
     assert!(albums.unwrap().len() > shelf.items.len());
   }

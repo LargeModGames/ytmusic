@@ -521,14 +521,22 @@ mod tests {
     assert_eq!(page, Page::default());
   }
 
+  /// Keeps the calls to the live service apart.
+  async fn pause() {
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+  }
+
   #[tokio::test]
   #[ignore = "calls the live service"]
   async fn the_live_home_feed_continues_and_opens_a_chip() {
     let client = YtMusic::new().unwrap();
+    pause().await;
     let home = client.home().await.unwrap();
     assert!(!home.shelves.items.is_empty());
+    pause().await;
     let next = client.home_next(&home.shelves.next.unwrap()).await.unwrap();
     assert!(!next.items.is_empty());
+    pause().await;
     let chip = client.home_for(&home.chips[0].target).await.unwrap();
     assert!(!chip.shelves.items.is_empty());
   }
@@ -537,12 +545,16 @@ mod tests {
   #[ignore = "calls the live service"]
   async fn the_live_discovery_pages_have_shelves() {
     let client = YtMusic::new().unwrap();
+    pause().await;
     assert!(!client.explore().await.unwrap().is_empty());
+    pause().await;
     assert!(!client.new_releases().await.unwrap().is_empty());
+    pause().await;
     let charts = client.charts(Some("US")).await.unwrap();
     assert!(!charts.shelves.is_empty());
     let selected = charts.countries.iter().find(|country| country.selected);
     assert_eq!(selected.map(|country| country.code.as_str()), Some("US"));
+    pause().await;
     assert!(!client.moods().await.unwrap()[0].moods.is_empty());
   }
 
@@ -551,8 +563,10 @@ mod tests {
   async fn a_live_song_list_continues() {
     let client = YtMusic::new().unwrap();
     let target = BrowseTarget::new("VLOLAK5uy_mQiMtE2GbOYoSr3oI6dVKxejeiGMsY0LM", None);
+    pause().await;
     let page = client.browse(&target).await.unwrap().shelves;
     assert_eq!(page.items[0].items.len(), 100);
+    pause().await;
     let next = client.browse_next(&page.next.unwrap()).await.unwrap();
     assert_eq!(next.items[0].items.len(), 100);
   }
