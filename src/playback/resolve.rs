@@ -762,6 +762,8 @@ pub(super) mod tests {
           json!({ "itag": 140 }),
           variant("contentLength", json!("many")),
           variant("url", json!("not an address")),
+          variant("signatureCipher", json!("s=invented")),
+          variant("cipher", json!("s=invented")),
           variant("drmFamilies", json!(["FAIRPLAY"])),
           variant("mimeType", json!("audio/mp4; codecs=\"ec-3\"")),
           variant("audioTrack", json!({ "audioIsDefault": false })),
