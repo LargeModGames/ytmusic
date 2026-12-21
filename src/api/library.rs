@@ -63,7 +63,11 @@ impl<'a> List<'a> {
 
   /// Reads a list of cards and keeps the ones that `pick` accepts.
   fn cards<T>(self, pick: impl Fn(&Value, Item) -> Option<T>) -> Result<Page<T>> {
-    let page = self.read(|row| Some((row, items(std::slice::from_ref(row)).pop()?)))?;
+    let page = self.read(|row| match items(std::slice::from_ref(row)).pop()? {
+      // A card with an unknown target is read as a track.
+      Item::Track(_) => None,
+      item => Some((row, item)),
+    })?;
     Ok(Page {
       items: page
         .items
@@ -81,14 +85,17 @@ fn renderer(row: &Value) -> Option<&Value> {
     .or_else(|| row.at("musicResponsiveListItemRenderer"))
 }
 
-/// True for a tile or row such as "New playlist" or "Shuffle all".
+/// True for the tiles "New playlist" and "Add podcast" and for the row "Shuffle all".
 fn is_button(row: &Value) -> bool {
-  renderer(row).is_some_and(|entry| {
-    let opens_a_page = entry.at("navigationEndpoint.browseEndpoint").is_some();
-    entry.at("navigationEndpoint").is_some()
-      && !opens_a_page
-      && entry.at("playlistItemData").is_none()
-  })
+  const ACTIONS: [&str; 3] = [
+    "createPlaylistEndpoint",
+    "openPopupAction",
+    "watchPlaylistEndpoint",
+  ];
+  renderer(row)
+    .filter(|entry| entry.at("playlistItemData").is_none())
+    .and_then(|entry| entry.at("navigationEndpoint"))
+    .is_some_and(|endpoint| ACTIONS.iter().any(|action| endpoint.at(action).is_some()))
 }
 
 /// The section list of the selected tab.
@@ -119,9 +126,14 @@ pub(super) fn is_empty_notice(section: &Value) -> bool {
 }
 
 fn first_list(section_list: &Value) -> Result<List<'_>> {
+  // An empty list has a notice, never a renderer without rows.
   let list = sections(section_list).find_map(|section| {
-    let grid = section.at("gridRenderer").map(|g| List::new(g, "items"));
-    grid.or_else(|| Some(List::new(section.at("musicShelfRenderer")?, "contents")))
+    let (list, rows) = match section.at("gridRenderer") {
+      Some(grid) => (grid, "items"),
+      None => (section.at("musicShelfRenderer")?, "contents"),
+    };
+    list.at(rows)?;
+    Some(List::new(list, rows))
   });
   match list {
     Some(list) => Ok(List {
@@ -483,6 +495,32 @@ pub(super) mod tests {
       let next = Continuation::from_token("x");
       let result = client.library_playlists_next(&next).await;
       assert!(matches!(result, Err(Error::Shape(_))));
+    }
+  }
+
+  #[tokio::test]
+  async fn a_changed_page_is_not_an_empty_library() {
+    let title = json!({ "runs": [{ "text": "Ann" }] });
+    let untyped_row = json!({ "musicResponsiveListItemRenderer": {
+      "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": title } }],
+      "navigationEndpoint": { "browseEndpoint": { "browseId": "UCann" } },
+    } });
+    let wrapped_tile = json!({ "musicTwoRowItemRenderer": {
+      "title": title,
+      "navigationEndpoint": { "newCommand": { "browseEndpoint": { "browseId": "VLPLgym" } } },
+    } });
+    let pages = [
+      json!({ "musicShelfRenderer": { "contents": [untyped_row] } }),
+      json!({ "gridRenderer": { "items": [wrapped_tile] } }),
+      json!({ "gridRenderer": { "newItems": [wrapped_tile] } }),
+    ];
+    let mock = Mock::start(pages.map(|list| Reply::json(&page_with(json!([list]))))).await;
+    let client = mock.signed_in();
+    let artists = client.library_artists(SortOrder::Recent).await;
+    assert!(matches!(artists, Err(Error::Shape(_))), "{artists:?}");
+    for _ in 0..2 {
+      let playlists = client.library_playlists().await;
+      assert!(matches!(playlists, Err(Error::Shape(_))), "{playlists:?}");
     }
   }
 
