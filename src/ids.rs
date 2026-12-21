@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::Error;
 
 fn is_id(text: &str) -> bool {
+  // The ids of uploads hold the names of the album and the artist.
   !text.is_empty()
-    && text.len() <= 128
+    && text.len() <= 2048
     && text
       .bytes()
       .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
@@ -145,6 +146,7 @@ mod tests {
     for bad in ["", "a b", "a/b", "../x", "a?b", "é"] {
       assert!(VideoId::new(bad).is_err(), "{bad:?}");
     }
+    assert!(VideoId::new("a".repeat(3000)).is_err());
     assert!(AlbumId::new("PLabc").is_err());
     assert!(ChannelId::new("abc").is_err());
   }

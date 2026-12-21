@@ -319,7 +319,7 @@ pub(super) mod tests {
     client
   }
 
-  fn page_with(sections: Value) -> Value {
+  pub(crate) fn page_with(sections: Value) -> Value {
     let list = json!({ "sectionListRenderer": { "contents": sections } });
     let tab = json!({ "tabRenderer": { "selected": true, "content": list } });
     json!({ "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [tab] } } })

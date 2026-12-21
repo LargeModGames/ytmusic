@@ -46,6 +46,7 @@ impl YtMusic {
 #[cfg(test)]
 mod tests {
   use super::*;
+  use crate::api::library::tests::page_with;
   use crate::json::Nav;
   use crate::model::TrackKind;
   use crate::testing::{fixture, Mock, Reply};
@@ -80,6 +81,55 @@ mod tests {
       Some("FEmusic_library_privately_owned_tracks")
     );
     assert_eq!(requests[1].json().str_at("continuation"), Some("uploads-2"));
+  }
+
+  /// The server writes the names of an uploaded album and its artist into their ids.
+  #[tokio::test]
+  async fn uploaded_albums_and_artists_with_long_names_stay_in_the_list() {
+    let long_name = "TmFtZQ".repeat(60);
+    let browse = |id: &str, kind: &str| {
+      json!({ "browseEndpoint": { "browseId": id, "browseEndpointContextSupportedConfigs": {
+        "browseEndpointContextMusicConfig": { "pageType": kind },
+      } } })
+    };
+    let title = json!({ "runs": [{ "text": "Name" }] });
+    let album = format!("FEmusic_library_privately_owned_release_detailb_po_{long_name}");
+    let play =
+      json!({ "watchPlaylistEndpoint": { "playlistId": format!("MLPRb_po_{long_name}") } });
+    let tile = json!({ "musicTwoRowItemRenderer": {
+      "title": title,
+      "navigationEndpoint": browse(&album, "MUSIC_PAGE_TYPE_PRIVATELY_OWNED_RELEASE_DETAIL_PAGE"),
+      "thumbnailOverlay": { "musicItemThumbnailOverlayRenderer": { "content": {
+        "musicPlayButtonRenderer": { "playNavigationEndpoint": play },
+      } } },
+    } });
+    let artist = format!("FEmusic_library_privately_owned_artist_detaila_po_{long_name}");
+    let row = json!({ "musicResponsiveListItemRenderer": {
+      "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": title } }],
+      "navigationEndpoint": browse(&artist, "MUSIC_PAGE_TYPE_PRIVATELY_OWNED_ARTIST_DETAIL_PAGE"),
+    } });
+    let mock = Mock::start([
+      Reply::json(&page_with(json!([{ "gridRenderer": { "items": [tile] } }]))),
+      Reply::json(&page_with(
+        json!([{ "musicShelfRenderer": { "contents": [row] } }]),
+      )),
+    ])
+    .await;
+    let client = mock.signed_in();
+    let albums = client.uploaded_albums(SortOrder::Recent).await.unwrap();
+    assert_eq!(albums.items[0].id.as_str(), album);
+    assert!(albums.items[0].playlist_id.is_some());
+    let artists = client.uploaded_artists(SortOrder::Recent).await.unwrap();
+    assert_eq!(artists.items[0].id.as_str(), artist);
+    let requests = mock.requests();
+    let ids = [&requests[0], &requests[1]].map(|r| r.json()["browseId"].clone());
+    assert_eq!(
+      ids,
+      [
+        "FEmusic_library_privately_owned_releases",
+        "FEmusic_library_privately_owned_artists"
+      ]
+    );
   }
 
   #[tokio::test]
