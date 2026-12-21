@@ -81,6 +81,47 @@ fn read_privacy(name: &str) -> Option<Privacy> {
     .find(|privacy| privacy_name(*privacy) == name)
 }
 
+/// The server accepts no title with an angle bracket.
+fn is_refused_title(title: &str) -> bool {
+  title.contains(['<', '>'])
+}
+
+fn action(edit: &PlaylistEdit) -> Value {
+  match edit {
+    PlaylistEdit::Add { video, duplicates } => {
+      let mut add = json!({ "action": "ACTION_ADD_VIDEO", "addedVideoId": video });
+      if *duplicates == Duplicates::Allow {
+        // This skips the check for duplicates, not the duplicates.
+        add["dedupeOption"] = json!("DEDUPE_OPTION_SKIP");
+      }
+      add
+    }
+    PlaylistEdit::Remove { entry, video } => json!({
+      "action": "ACTION_REMOVE_VIDEO",
+      "setVideoId": entry,
+      "removedVideoId": video,
+    }),
+    PlaylistEdit::Move { entry, before } => {
+      let mut step = json!({ "action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": entry });
+      if let Some(before) = before {
+        step["movedSetVideoIdSuccessor"] = json!(before);
+      }
+      step
+    }
+    PlaylistEdit::Rename(name) => {
+      json!({ "action": "ACTION_SET_PLAYLIST_NAME", "playlistName": name })
+    }
+    PlaylistEdit::Describe(text) => json!({
+      "action": "ACTION_SET_PLAYLIST_DESCRIPTION",
+      "playlistDescription": text,
+    }),
+    PlaylistEdit::SetPrivacy(privacy) => json!({
+      "action": "ACTION_SET_PLAYLIST_PRIVACY",
+      "playlistPrivacy": privacy_name(*privacy),
+    }),
+  }
+}
+
 /// The account behind the small pictures of the header.
 fn read_author(header: &Value) -> Option<ArtistRef> {
   let owner = header.at("facepile.avatarStackViewModel")?;
@@ -211,6 +252,21 @@ fn read_page(id: &PlaylistId, answer: &Value) -> Result<PlaylistPage> {
   })
 }
 
+/// The id of a new playlist, in the answer itself or behind the link of its message.
+fn created_id(answer: &Value) -> Option<PlaylistId> {
+  const LINK: &str =
+    "addToToastAction.item.notificationTextRenderer.navigationEndpoint.browseEndpoint.playlistId";
+  let actions = answer.list_at("actions").iter();
+  let id = answer
+    .str_at("playlistId")
+    .or_else(|| actions.filter_map(|action| action.str_at(LINK)).next())?;
+  PlaylistId::new(id).ok()
+}
+
+fn succeeded(answer: &Value) -> bool {
+  answer.str_at("status") == Some("STATUS_SUCCEEDED")
+}
+
 impl YtMusic {
   /// The header and the first page of tracks. `PlaylistId::liked_songs()` works too.
   pub async fn playlist(&self, id: &PlaylistId) -> Result<PlaylistPage> {
@@ -239,26 +295,85 @@ impl YtMusic {
     read_tracks(rows.list_at("continuationItems"))
   }
 
+  /// Creates a playlist. After a timeout, read the library before a second try.
   pub async fn create_playlist(
     &self,
-    _title: &str,
-    _description: &str,
-    _privacy: Privacy,
-    _videos: &[VideoId],
+    title: &str,
+    description: &str,
+    privacy: Privacy,
+    videos: &[VideoId],
   ) -> Result<PlaylistId> {
-    todo!()
+    if is_refused_title(title) {
+      return Err(Error::Rejected);
+    }
+    let mut body = json!({
+      "title": title,
+      "description": description,
+      "privacyStatus": privacy_name(privacy),
+    });
+    if !videos.is_empty() {
+      body["videoIds"] = json!(videos);
+    }
+    let answer = self.change("playlist/create", body).await?;
+    if let Some(id) = created_id(&answer) {
+      return Ok(id);
+    }
+    // An account that must verify itself first gets a panel and no playlist.
+    let has_panel = answer
+      .at("actions")
+      .is_some_and(|actions| actions.find("showEngagementPanelEndpoint").is_some());
+    Err(if succeeded(&answer) && !has_panel {
+      Error::Shape("created playlist")
+    } else {
+      Error::Rejected
+    })
   }
 
-  pub async fn delete_playlist(&self, _id: &PlaylistId) -> Result<()> {
-    todo!()
+  pub async fn delete_playlist(&self, id: &PlaylistId) -> Result<()> {
+    let body = json!({ "playlistId": id });
+    let answer = self.change("playlist/delete", body).await?;
+    let is_deleted = answer.at("command.handlePlaylistDeletionCommand").is_some();
+    match answer.str_at("status") {
+      _ if is_deleted || succeeded(&answer) => Ok(()),
+      Some(_) => Err(Error::Rejected),
+      None => Err(Error::Shape("deleted playlist")),
+    }
   }
 
+  /// Applies the edits in one call. The server applies all of them or none.
   pub async fn edit_playlist(
     &self,
-    _id: &PlaylistId,
-    _edits: &[PlaylistEdit],
+    id: &PlaylistId,
+    edits: &[PlaylistEdit],
   ) -> Result<Vec<AddedEntry>> {
-    todo!()
+    if edits.is_empty() {
+      return Ok(Vec::new());
+    }
+    let is_refused =
+      |edit: &PlaylistEdit| matches!(edit, PlaylistEdit::Rename(name) if is_refused_title(name));
+    if edits.iter().any(is_refused) {
+      return Err(Error::Rejected);
+    }
+    let actions: Vec<Value> = edits.iter().map(action).collect();
+    let body = json!({ "playlistId": id, "actions": actions });
+    let answer = self.change("browse/edit_playlist", body).await?;
+    match answer.str_at("status") {
+      _ if succeeded(&answer) => {}
+      Some(_) => return Err(Error::Rejected),
+      None => return Err(Error::Shape("playlist edit")),
+    }
+    let added = answer
+      .list_at("playlistEditResults")
+      .iter()
+      .filter_map(|result| {
+        let added = result.at("playlistEditVideoAddedResultData")?;
+        Some(AddedEntry {
+          video: VideoId::new(added.str_at("videoId")?).ok()?,
+          entry: SetVideoId::new(added.str_at("setVideoId")?).ok()?,
+        })
+      })
+      .collect();
+    Ok(added)
   }
 }
 
@@ -546,6 +661,174 @@ mod tests {
       .iter()
       .enumerate()
       .all(|(n, track)| track.set_video_id == Some(entry(&format!("SET{n}")))));
+  }
+
+  #[tokio::test]
+  async fn a_new_playlist_gives_its_id() {
+    let link = json!({ "browseEndpoint": { "playlistId": "PLtwo" } });
+    let toast = json!({ "notificationTextRenderer": { "navigationEndpoint": link } });
+    let mock = Mock::start([
+      Reply::json(&json!({ "status": "STATUS_SUCCEEDED", "playlistId": "PLone" })),
+      Reply::json(&json!({ "actions": [{}, { "addToToastAction": { "item": toast } }] })),
+    ])
+    .await;
+    let client = mock.signed_in();
+    let videos = [video("vidA"), video("vidB")];
+    let id = client
+      .create_playlist("Gym", "Loud", Privacy::Unlisted, &videos)
+      .await;
+    assert_eq!(id.unwrap().as_str(), "PLone");
+    let id = client
+      .create_playlist("Gym", "", Privacy::Private, &[])
+      .await;
+    assert_eq!(id.unwrap().as_str(), "PLtwo");
+    let request = &mock.requests()[0];
+    assert_eq!(
+      request.path,
+      "/youtubei/v1/playlist/create?prettyPrint=false"
+    );
+    let mut body = request.json();
+    body.as_object_mut().unwrap().remove("context");
+    assert_eq!(
+      body,
+      json!({ "title": "Gym", "description": "Loud", "privacyStatus": "UNLISTED",
+        "videoIds": ["vidA", "vidB"] })
+    );
+  }
+
+  #[tokio::test]
+  async fn a_playlist_that_was_not_created_is_a_refusal() {
+    let gate = json!({ "actions": [{ "showEngagementPanelEndpoint": {
+      "identifier": { "tag": "PAfeature_enablement" },
+    } }] });
+    let mock = Mock::start([
+      Reply::json(&gate),
+      Reply::json(&json!({ "status": "STATUS_FAILED" })),
+      Reply::json(&json!({ "status": "STATUS_SUCCEEDED" })),
+    ])
+    .await;
+    let client = mock.signed_in();
+    let create = |title| client.create_playlist(title, "", Privacy::Private, &[]);
+    assert!(matches!(create("Gym").await, Err(Error::Rejected)));
+    assert!(matches!(create("Gym").await, Err(Error::Rejected)));
+    assert!(matches!(create("Gym").await, Err(Error::Shape(_))));
+    assert!(matches!(create("a < b").await, Err(Error::Rejected)));
+    assert_eq!(mock.requests().len(), 3);
+  }
+
+  #[tokio::test]
+  async fn a_playlist_is_deleted_with_either_answer() {
+    let command = json!({ "handlePlaylistDeletionCommand": { "playlistId": "PLgym" } });
+    let mock = Mock::start([
+      Reply::json(&json!({ "status": "STATUS_SUCCEEDED" })),
+      Reply::json(&json!({ "command": command })),
+      Reply::json(&json!({ "status": "STATUS_FAILED" })),
+      Reply::json(&json!({})),
+    ])
+    .await;
+    let client = mock.signed_in();
+    client.delete_playlist(&list()).await.unwrap();
+    client.delete_playlist(&list()).await.unwrap();
+    let failed = client.delete_playlist(&list()).await;
+    assert!(matches!(failed, Err(Error::Rejected)));
+    let unknown = client.delete_playlist(&list()).await;
+    assert!(matches!(unknown, Err(Error::Shape(_))));
+    let request = &mock.requests()[0];
+    assert_eq!(
+      request.path,
+      "/youtubei/v1/playlist/delete?prettyPrint=false"
+    );
+    assert_eq!(request.json().str_at("playlistId"), Some("PLgym"));
+  }
+
+  #[tokio::test]
+  async fn edits_are_sent_in_order_and_return_the_new_entries() {
+    let result = |ids: Value| json!({ "playlistEditVideoAddedResultData": ids });
+    let mock = Mock::start([Reply::json(&json!({
+      "status": "STATUS_SUCCEEDED",
+      "playlistEditResults": [
+        result(json!({ "videoId": "vidA", "setVideoId": "SETa" })),
+        result(json!({ "videoId": "vidX" })),
+        result(json!({ "videoId": "vidB", "setVideoId": "SETb" })),
+      ],
+    }))])
+    .await;
+    let edits = [
+      PlaylistEdit::Add {
+        video: video("vidA"),
+        duplicates: Duplicates::Refuse,
+      },
+      PlaylistEdit::Add {
+        video: video("vidB"),
+        duplicates: Duplicates::Allow,
+      },
+      PlaylistEdit::Remove {
+        entry: entry("SET1"),
+        video: video("vidC"),
+      },
+      PlaylistEdit::Move {
+        entry: entry("SET2"),
+        before: Some(entry("SET3")),
+      },
+      PlaylistEdit::Move {
+        entry: entry("SET2"),
+        before: None,
+      },
+      PlaylistEdit::Rename("Gym 2".to_owned()),
+      PlaylistEdit::Describe("Louder".to_owned()),
+      PlaylistEdit::SetPrivacy(Privacy::Public),
+    ];
+    let added = mock.signed_in().edit_playlist(&list(), &edits).await;
+    let expected = [("vidA", "SETa"), ("vidB", "SETb")].map(|(id, set)| AddedEntry {
+      video: video(id),
+      entry: entry(set),
+    });
+    assert_eq!(added.unwrap(), expected);
+    let request = &mock.requests()[0];
+    assert_eq!(
+      request.path,
+      "/youtubei/v1/browse/edit_playlist?prettyPrint=false"
+    );
+    assert_eq!(request.json().str_at("playlistId"), Some("PLgym"));
+    assert_eq!(
+      request.json()["actions"],
+      json!([
+        { "action": "ACTION_ADD_VIDEO", "addedVideoId": "vidA" },
+        { "action": "ACTION_ADD_VIDEO", "addedVideoId": "vidB", "dedupeOption": "DEDUPE_OPTION_SKIP" },
+        { "action": "ACTION_REMOVE_VIDEO", "setVideoId": "SET1", "removedVideoId": "vidC" },
+        { "action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": "SET2", "movedSetVideoIdSuccessor": "SET3" },
+        { "action": "ACTION_MOVE_VIDEO_BEFORE", "setVideoId": "SET2" },
+        { "action": "ACTION_SET_PLAYLIST_NAME", "playlistName": "Gym 2" },
+        { "action": "ACTION_SET_PLAYLIST_DESCRIPTION", "playlistDescription": "Louder" },
+        { "action": "ACTION_SET_PLAYLIST_PRIVACY", "playlistPrivacy": "PUBLIC" },
+      ])
+    );
+  }
+
+  #[tokio::test]
+  async fn a_failed_edit_is_a_refusal() {
+    let mock = Mock::start([
+      Reply::json(&json!({ "status": "STATUS_FAILED" })),
+      Reply::json(&json!({})),
+      Reply::new(401, "{}"),
+      menu(),
+    ])
+    .await;
+    let client = mock.signed_in();
+    let describe = [PlaylistEdit::Describe(String::new())];
+    let failed = client.edit_playlist(&list(), &describe).await;
+    assert!(matches!(failed, Err(Error::Rejected)));
+    let unknown = client.edit_playlist(&list(), &describe).await;
+    assert!(matches!(unknown, Err(Error::Shape(_))));
+    let foreign = client.edit_playlist(&list(), &describe).await;
+    assert!(matches!(foreign, Err(Error::Rejected)));
+    assert_eq!(mock.requests().len(), 4);
+
+    let rename = [PlaylistEdit::Rename("<b>".to_owned())];
+    let refused = client.edit_playlist(&list(), &rename).await;
+    assert!(matches!(refused, Err(Error::Rejected)));
+    assert_eq!(client.edit_playlist(&list(), &[]).await.unwrap(), []);
+    assert_eq!(mock.requests().len(), 4);
   }
 
   #[tokio::test]
