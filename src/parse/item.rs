@@ -36,6 +36,24 @@ fn like_status(row: &Value) -> Option<LikeStatus> {
   }
 }
 
+/// The menu of a queue row offers to remove a like. It does not tell a dislike from no rating.
+fn liked_by_menu(row: &Value) -> Option<LikeStatus> {
+  let action = row
+    .list_at("menu.menuRenderer.items")
+    .iter()
+    .find_map(|item| {
+      let toggle = item.at("toggleMenuServiceItemRenderer")?;
+      let toggled = toggle.at("isToggled").and_then(Value::as_bool) == Some(true);
+      let side = if toggled {
+        "toggledServiceEndpoint"
+      } else {
+        "defaultServiceEndpoint"
+      };
+      toggle.at(side)?.str_at("likeEndpoint.status")
+    })?;
+  (action == "INDIFFERENT").then_some(LikeStatus::Liked)
+}
+
 /// The menu entry that adds the song to the library or removes it.
 fn library_state(row: &Value) -> Option<LibraryState> {
   const NOT_SAVED: [&str; 2] = ["LIBRARY_ADD", "BOOKMARK_BORDER"];
@@ -369,7 +387,7 @@ pub(crate) fn panel_track(entry: &Value) -> Option<Track> {
     set_video_id: video
       .str_at("playlistSetVideoId")
       .and_then(|id| SetVideoId::new(id).ok()),
-    like: like_status(video),
+    like: like_status(video).or_else(|| liked_by_menu(video)),
     library: library_state(video),
     plays: facts.statistics.into_iter().next(),
     ..Track::default()
@@ -444,5 +462,31 @@ impl BrowseTarget {
       browse_id: browse_id.into(),
       params,
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use serde_json::json;
+
+  #[test]
+  fn the_menu_of_a_queue_row_tells_a_liked_song() {
+    let like = |action: &str, other: &str, toggled: bool| {
+      let entry = json!({ "toggleMenuServiceItemRenderer": {
+        "defaultServiceEndpoint": { "likeEndpoint": { "status": action } },
+        "toggledServiceEndpoint": { "likeEndpoint": { "status": other } },
+        "isToggled": toggled,
+      } });
+      let row = json!({ "playlistPanelVideoRenderer": {
+        "videoId": "a",
+        "title": { "runs": [{ "text": "A" }] },
+        "menu": { "menuRenderer": { "items": [{}, entry] } },
+      } });
+      panel_track(&row).unwrap().like
+    };
+    assert_eq!(like("INDIFFERENT", "LIKE", false), Some(LikeStatus::Liked));
+    assert_eq!(like("LIKE", "INDIFFERENT", true), Some(LikeStatus::Liked));
+    assert_eq!(like("LIKE", "INDIFFERENT", false), None);
   }
 }
