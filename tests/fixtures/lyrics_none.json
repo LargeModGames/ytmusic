@@ -1,0 +1,27 @@
+{
+ "responseContext": {
+  "visitorData": "visitor-data"
+ },
+ "contents": {
+  "messageRenderer": {
+   "text": {
+    "runs": [
+     {
+      "text": "Text 1"
+     }
+    ]
+   },
+   "subtext": {
+    "messageSubtextRenderer": {
+     "text": {
+      "runs": [
+       {
+        "text": "Text 2"
+       }
+      ]
+     }
+    }
+   }
+  }
+ }
+}

@@ -1,0 +1,31 @@
+{
+ "responseContext": {
+  "visitorData": "visitor-data"
+ },
+ "contents": {
+  "sectionListRenderer": {
+   "contents": [
+    {
+     "musicDescriptionShelfRenderer": {
+      "description": {
+       "runs": [
+        {
+         "text": "Text 1\r\nText 2\r\n\r\nText 3"
+        }
+       ]
+      },
+      "maxCollapsedLines": 0,
+      "maxExpandedLines": 0,
+      "footer": {
+       "runs": [
+        {
+         "text": "Source: Text 4"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ }
+}

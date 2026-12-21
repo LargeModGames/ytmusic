@@ -1,0 +1,79 @@
+{
+ "responseContext": {
+  "visitorData": "visitor-data"
+ },
+ "contents": {
+  "elementRenderer": {
+   "newElement": {
+    "type": {
+     "componentType": {
+      "model": {
+       "timedLyricsModel": {
+        "lyricsData": {
+         "timedLyricsData": [
+          {
+           "lyricLine": "Text 1",
+           "cueRange": {
+            "startTimeMilliseconds": "0",
+            "endTimeMilliseconds": "22000",
+            "metadata": {
+             "id": "0"
+            }
+           }
+          },
+          {
+           "lyricLine": "Text 2",
+           "cueRange": {
+            "startTimeMilliseconds": "22000",
+            "endTimeMilliseconds": "28750",
+            "metadata": {
+             "id": "1"
+            }
+           }
+          },
+          {
+           "lyricLine": "Text 3",
+           "cueRange": {
+            "startTimeMilliseconds": "28860",
+            "endTimeMilliseconds": "33670",
+            "metadata": {
+             "id": "2"
+            }
+           }
+          },
+          {
+           "lyricLine": "Text 4",
+           "cueRange": {
+            "startTimeMilliseconds": "33710",
+            "endTimeMilliseconds": "37990",
+            "metadata": {
+             "id": "3"
+            }
+           }
+          }
+         ],
+         "sourceMessage": "Text 5",
+         "experiments": {
+          "enableAsyncInitController": false,
+          "enableLyricLine": false,
+          "updatedLyricTimeMs": 0,
+          "enableLyricsTextDirectionOverride": true,
+          "enableScreenAlwaysOn": false,
+          "enableTextWithTranslation": false,
+          "enableFixedBackgroundHeight": false,
+          "enableLyricsEpSplitView": false,
+          "enableTimedLyricsWhileCasting": false,
+          "enableUnifiedTimedLyricsScreenAlwaysOn": false,
+          "enableLyricsShareLanguageSettingsFix": false,
+          "enableLyricsSharingSplitSmallTonalButton": false
+         },
+         "lyricsTextDirection": "MUSIC_LYRICS_TEXT_DIRECTION_FORCE_LTR"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}
