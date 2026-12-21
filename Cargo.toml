@@ -10,6 +10,8 @@ documentation = "https://docs.rs/ytmusic"
 readme = "README.md"
 keywords = ["youtube-music", "youtube", "music", "api", "innertube"]
 categories = ["api-bindings", "multimedia::audio"]
+# The fixtures stay, because the tests read them.
+exclude = [".*", "/rustfmt.toml", "/tests/fixtures/README.md", "/tests/fixtures/scrub.mjs"]
 
 [features]
 default = ["rustls-tls"]
