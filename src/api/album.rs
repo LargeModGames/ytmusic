@@ -29,16 +29,12 @@ pub struct AlbumPage {
   pub related: Vec<Album>,
 }
 
-fn button<'a>(header: &'a Value, path: &str) -> Option<&'a Value> {
-  header
-    .list_at("buttons")
-    .iter()
-    .find_map(|button| button.at(path))
-}
-
 fn album_header(id: &AlbumId, header: &Value) -> Option<Album> {
   let facts = details(header.list_at("subtitle.runs"));
-  let play = button(header, "musicPlayButtonRenderer.playNavigationEndpoint");
+  let play = header
+    .list_at("buttons")
+    .iter()
+    .find_map(|button| button.at("musicPlayButtonRenderer.playNavigationEndpoint"));
   let playlist_id = play.and_then(|endpoint| {
     endpoint
       .str_at("watchPlaylistEndpoint.playlistId")
@@ -63,14 +59,18 @@ fn album_header(id: &AlbumId, header: &Value) -> Option<Album> {
   })
 }
 
-/// Reads the save button. It holds what a click does, so "like" means not saved yet.
+/// Reads the save button. Its default state holds what a click does, so "like" means
+/// not saved, unless the button is toggled.
 fn saved(header: &Value) -> Option<bool> {
-  let click = "toggleButtonRenderer.defaultServiceEndpoint.likeEndpoint.status";
-  match button(header, click)?.as_str()? {
-    "LIKE" => Some(false),
-    "INDIFFERENT" => Some(true),
-    _ => None,
-  }
+  header.list_at("buttons").iter().find_map(|button| {
+    let toggle = button.get("toggleButtonRenderer")?;
+    let toggled = toggle.get("isToggled").and_then(Value::as_bool) == Some(true);
+    match toggle.str_at("defaultServiceEndpoint.likeEndpoint.status")? {
+      "LIKE" => Some(toggled),
+      "INDIFFERENT" => Some(!toggled),
+      _ => None,
+    }
+  })
 }
 
 fn on_album(mut track: Track, album: &Album) -> Track {
@@ -278,9 +278,15 @@ mod tests {
 
   #[tokio::test]
   async fn the_save_button_tells_the_state_by_what_a_click_does() {
-    for (click, state) in [("LIKE", false), ("INDIFFERENT", true)] {
+    let cases = [
+      ("LIKE", false, false),
+      ("LIKE", true, true),
+      ("INDIFFERENT", false, true),
+    ];
+    for (click, toggled, state) in cases {
       let mut page = fixture("album");
       list(&mut page, BUTTONS)[0] = json!({ "toggleButtonRenderer": {
+        "isToggled": toggled,
         "defaultServiceEndpoint": { "likeEndpoint": { "status": click } }
       } });
       assert_eq!(open(&page).await.unwrap().saved, Some(state));
