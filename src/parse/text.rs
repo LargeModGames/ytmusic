@@ -51,6 +51,7 @@ fn is_type_label(text: &str) -> bool {
       | "Artist"
       | "Playlist"
       | "Auto playlist"
+      | "Chart"
       | "Podcast"
       | "Episode"
       | "Profile"
@@ -134,6 +135,8 @@ pub(crate) fn details(runs: &[Value]) -> Details {
           id: id.and_then(|id| AlbumId::new(id).ok()),
         });
       }
+      // The text before the show of an episode is its date.
+      Some("PODCAST_SHOW_DETAIL_PAGE") => facts.artists = artist_refs(&group),
       Some(_) => facts.artists.extend(artist_refs(&group)),
       None if text.is_empty() => {}
       None if index == 0 && is_type_label(text) => facts.label = Some(text.to_owned()),
@@ -206,5 +209,33 @@ mod tests {
     ]);
     assert_eq!(facts.artists[0].name, "EP");
     assert_eq!(facts.year.as_deref(), Some("1999"));
+  }
+
+  #[test]
+  fn the_date_of_an_episode_is_not_an_artist() {
+    let facts = details(&[
+      json!({"text": "Episode"}),
+      json!({"text": " • "}),
+      json!({"text": "2d ago"}),
+      json!({"text": " • "}),
+      link(
+        "Show",
+        "MPSPPLshow",
+        "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE",
+      ),
+    ]);
+    assert_eq!(facts.artists.len(), 1);
+    assert_eq!(facts.artists[0].name, "Show");
+    assert_eq!(facts.album, None);
+  }
+
+  #[test]
+  fn a_chart_names_its_author() {
+    let facts = details(&[
+      json!({"text": "Chart"}),
+      json!({"text": " • "}),
+      json!({"text": "Editors"}),
+    ]);
+    assert_eq!(facts.artists[0].name, "Editors");
   }
 }
