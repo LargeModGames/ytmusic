@@ -179,6 +179,16 @@ fn artist_page(id: &ChannelId, page: &Value, signed_in: bool) -> Result<ArtistPa
   })
 }
 
+pub(super) fn albums(items: Vec<Item>) -> Vec<Album> {
+  items
+    .into_iter()
+    .filter_map(|item| match item {
+      Item::Album(album) => Some(album),
+      _ => None,
+    })
+    .collect()
+}
+
 impl YtMusic {
   pub async fn artist(&self, id: &ChannelId) -> Result<ArtistPage> {
     let call = Call::read("browse", json!({ "browseId": id }));
@@ -187,15 +197,7 @@ impl YtMusic {
 
   /// All albums or singles behind the "more" target of an artist shelf.
   pub async fn artist_releases(&self, more: &BrowseTarget) -> Result<Vec<Album>> {
-    let releases = all_items(self, more).await?.into_iter();
-    Ok(
-      releases
-        .filter_map(|item| match item {
-          Item::Album(album) => Some(album),
-          _ => None,
-        })
-        .collect(),
-    )
+    Ok(albums(all_items(self, more).await?))
   }
 
   /// Subscribes to a channel or removes the subscription.
