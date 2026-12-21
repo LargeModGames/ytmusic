@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use super::library::{is_empty_notice, sections, selected_tab};
 use crate::ids::{ChannelId, PlaylistId, SetVideoId, VideoId};
 use crate::json::Nav;
-use crate::model::{ArtistRef, Continuation, Page, Playlist, Privacy, Track};
-use crate::parse::{details, header_sections, responsive_track, thumbnails};
+use crate::model::{ArtistRef, Continuation, Item, Page, Playlist, Privacy, Track};
+use crate::parse::{continuation, details, header_sections, items, responsive_track, thumbnails};
 use crate::transport::{Access, Call};
 use crate::{Error, Result, YtMusic};
 
@@ -165,7 +165,11 @@ fn read_tracks(rows: &[Value]) -> Result<Page<Track>> {
   let (more, entries): (Vec<&Value>, Vec<&Value>) = rows
     .iter()
     .partition(|row| row.at("continuationItemRenderer").is_some());
-  let is_known = |row: &&Value| row.at("musicResponsiveListItemRenderer").is_some();
+  const KINDS: [&str; 2] = [
+    "musicResponsiveListItemRenderer",
+    "musicMultiRowListItemRenderer",
+  ];
+  let is_known = |row: &&Value| KINDS.iter().any(|kind| row.at(kind).is_some());
   if !entries.is_empty() && !entries.iter().any(is_known) {
     return Err(Error::Shape("playlist entries"));
   }
@@ -182,7 +186,13 @@ fn read_tracks(rows: &[Value]) -> Result<Page<Track>> {
     }
     None => None,
   };
-  let read = |row: &Value| responsive_track(row.at("musicResponsiveListItemRenderer")?);
+  let read = |row: &Value| match row.at("musicResponsiveListItemRenderer") {
+    Some(song) => responsive_track(song),
+    None => match items(std::slice::from_ref(row)).pop()? {
+      Item::Track(episode) => Some(episode),
+      _ => None,
+    },
+  };
   Ok(Page {
     items: entries
       .into_iter()
@@ -192,30 +202,37 @@ fn read_tracks(rows: &[Value]) -> Result<Page<Track>> {
   })
 }
 
-/// The rows of the page. The `continuations` next to the shelf are suggestions, not tracks.
-fn first_rows<'a>(id: &PlaylistId, answer: &'a Value) -> Result<&'a [Value]> {
+/// Reads the shelf of the new episodes. Its next page is not a row but an entry beside them.
+fn read_episodes(shelf: &Value) -> Result<Page<Track>> {
+  let mut page = read_tracks(shelf.list_at("contents"))?;
+  page.next = page.next.or_else(|| continuation(shelf, &[]));
+  Ok(page)
+}
+
+/// The first tracks. The `continuations` next to a playlist shelf are suggestions, not tracks.
+fn first_tracks(id: &PlaylistId, answer: &Value) -> Result<Page<Track>> {
   // The server answers a missing, private or just created playlist without contents.
   let contents = answer.at("contents").ok_or(Error::NotFound)?;
-  let shelf = contents
-    .list_at("twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents")
-    .iter()
-    .find_map(|section| section.at("musicPlaylistShelfRenderer"))
-    // A shelf without entries tells that it is empty.
-    .filter(|shelf| shelf.at("contents").or(shelf.at("emptyState")).is_some());
-  match shelf {
-    Some(shelf) => Ok(shelf.list_at("contents")),
-    None
-      if is_account_list(id)
-        && selected_tab(answer).is_ok_and(|list| sections(list).any(is_empty_notice)) =>
-    {
-      Ok(&[])
-    }
-    None => Err(Error::Shape("playlist tracks")),
+  let shelves = contents
+    .list_at("twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents");
+  let find = |kind| shelves.iter().find_map(|section| section.at(kind));
+  // A shelf without entries tells that it is empty.
+  let is_whole = |shelf: &&Value| shelf.at("contents").or(shelf.at("emptyState")).is_some();
+  if let Some(shelf) = find("musicPlaylistShelfRenderer").filter(is_whole) {
+    return read_tracks(shelf.list_at("contents"));
   }
+  if let Some(shelf) = find("musicShelfRenderer").filter(is_whole) {
+    return read_episodes(shelf);
+  }
+  let has_notice = || selected_tab(answer).is_ok_and(|list| sections(list).any(is_empty_notice));
+  if is_account_list(id) && has_notice() {
+    return Ok(Page::default());
+  }
+  Err(Error::Shape("playlist tracks"))
 }
 
 fn read_page(id: &PlaylistId, answer: &Value) -> Result<PlaylistPage> {
-  let tracks = read_tracks(first_rows(id, answer)?)?;
+  let tracks = first_tracks(id, answer)?;
   let sections = header_sections(answer);
   let own = sections
     .iter()
@@ -289,6 +306,9 @@ impl YtMusic {
     let answer = self
       .send_continuation("browse", next.as_str(), Access::Optional)
       .await?;
+    if let Some(shelf) = answer.at("continuationContents.musicShelfContinuation") {
+      return read_episodes(shelf);
+    }
     let rows = answer
       .list_at("onResponseReceivedActions")
       .iter()
@@ -385,6 +405,7 @@ mod tests {
 
   use super::*;
   use crate::api::library::tests::without_pace;
+  use crate::model::TrackKind;
   use crate::testing::{Mock, Reply, fixture};
 
   fn list() -> PlaylistId {
@@ -622,6 +643,28 @@ mod tests {
     assert!(mock.requests().is_empty());
     mock.signed_in().playlist(&liked).await.unwrap();
     assert_eq!(mock.requests()[0].json().str_at("browseId"), Some("VLLM"));
+  }
+
+  #[tokio::test]
+  async fn the_new_episodes_are_read_and_continue() {
+    let pages = ["show", "show_next"].map(|name| Reply::json(&fixture(name)));
+    let mock = Mock::start(pages).await;
+    let client = mock.signed_in();
+    let id = PlaylistId::new("RDPN").unwrap();
+    let first = client.playlist(&id).await.unwrap();
+    assert!(!first.playlist.title.is_empty() && !first.owned);
+    let next = client.playlist_next(first.tracks.next.as_ref().unwrap());
+    let next = next.await.unwrap();
+    assert_eq!((first.tracks.items.len(), next.items.len()), (2, 1));
+    assert!(next.next.is_some());
+    let is_read = |t: &Track| t.kind == TrackKind::Episode && t.video_id.is_some();
+    assert!(first.tracks.items.iter().chain(&next.items).all(is_read));
+    let requests = mock.requests();
+    assert_eq!(requests[0].json().str_at("browseId"), Some("VLRDPN"));
+    assert_eq!(
+      requests[1].json().str_at("continuation"),
+      first.tracks.next.as_ref().map(Continuation::as_str)
+    );
   }
 
   #[tokio::test]
