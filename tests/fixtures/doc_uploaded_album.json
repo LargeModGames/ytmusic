@@ -1,0 +1,359 @@
+{
+ "contents": {
+  "singleColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicShelfRenderer": {
+           "contents": [
+            {
+             "musicResponsiveListItemRenderer": {
+              "overlay": {
+               "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                 "musicPlayButtonRenderer": {
+                  "playNavigationEndpoint": {
+                   "watchEndpoint": {
+                    "videoId": "video-00001",
+                    "playlistId": "MLPRb_po_1",
+                    "watchEndpointMusicSupportedConfigs": {
+                     "watchEndpointMusicConfig": {
+                      "musicVideoType": "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "flexColumns": [
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Song 1",
+                    "navigationEndpoint": {
+                     "watchEndpoint": {
+                      "videoId": "video-00001",
+                      "playlistId": "MLPRb_po_1",
+                      "watchEndpointMusicSupportedConfigs": {
+                       "watchEndpointMusicConfig": {
+                        "musicVideoType": "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               },
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {}
+                }
+               },
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Album 1",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "FEmusic_library_privately_owned_release_detailb_po_1",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               }
+              ],
+              "fixedColumns": [
+               {
+                "musicResponsiveListItemFixedColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "3:31"
+                   }
+                  ]
+                 }
+                }
+               }
+              ],
+              "menu": {
+               "menuRenderer": {
+                "items": [
+                 {
+                  "menuNavigationItemRenderer": {
+                   "navigationEndpoint": {
+                    "confirmDialogEndpoint": {
+                     "content": {
+                      "confirmDialogRenderer": {
+                       "confirmButton": {
+                        "buttonRenderer": {
+                         "command": {
+                          "musicDeletePrivatelyOwnedEntityCommand": {
+                           "entityId": "t_po_1"
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                ]
+               }
+              },
+              "playlistItemData": {
+               "videoId": "video-00001"
+              },
+              "index": {
+               "runs": [
+                {
+                 "text": "1"
+                }
+               ]
+              }
+             }
+            },
+            {
+             "musicResponsiveListItemRenderer": {
+              "overlay": {
+               "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                 "musicPlayButtonRenderer": {
+                  "playNavigationEndpoint": {
+                   "watchEndpoint": {
+                    "videoId": "video-00002",
+                    "playlistId": "MLPRb_po_1",
+                    "watchEndpointMusicSupportedConfigs": {
+                     "watchEndpointMusicConfig": {
+                      "musicVideoType": "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "flexColumns": [
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Song 2",
+                    "navigationEndpoint": {
+                     "watchEndpoint": {
+                      "videoId": "video-00002",
+                      "playlistId": "MLPRb_po_1",
+                      "watchEndpointMusicSupportedConfigs": {
+                       "watchEndpointMusicConfig": {
+                        "musicVideoType": "MUSIC_VIDEO_TYPE_PRIVATELY_OWNED_TRACK"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               },
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {}
+                }
+               },
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Album 1",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "FEmusic_library_privately_owned_release_detailb_po_1",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               }
+              ],
+              "fixedColumns": [
+               {
+                "musicResponsiveListItemFixedColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "3:32"
+                   }
+                  ]
+                 }
+                }
+               }
+              ],
+              "menu": {
+               "menuRenderer": {
+                "items": [
+                 {
+                  "menuNavigationItemRenderer": {
+                   "navigationEndpoint": {
+                    "confirmDialogEndpoint": {
+                     "content": {
+                      "confirmDialogRenderer": {
+                       "confirmButton": {
+                        "buttonRenderer": {
+                         "command": {
+                          "musicDeletePrivatelyOwnedEntityCommand": {
+                           "entityId": "t_po_2"
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                ]
+               }
+              },
+              "playlistItemData": {
+               "videoId": "video-00002"
+              },
+              "index": {
+               "runs": [
+                {
+                 "text": "2"
+                }
+               ]
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "header": {
+  "musicDetailHeaderRenderer": {
+   "title": {
+    "runs": [
+     {
+      "text": "Album 1"
+     }
+    ]
+   },
+   "subtitle": {
+    "runs": [
+     {
+      "text": "Album"
+     },
+     {
+      "text": " • "
+     },
+     {
+      "text": "Artist 1",
+      "navigationEndpoint": {
+       "browseEndpoint": {
+        "browseId": "FEmusic_library_privately_owned_artist_detaila_po_1",
+        "browseEndpointContextSupportedConfigs": {
+         "browseEndpointContextMusicConfig": {
+          "pageType": "MUSIC_PAGE_TYPE_UNKNOWN"
+         }
+        }
+       }
+      }
+     },
+     {
+      "text": " • "
+     },
+     {
+      "text": "2015"
+     }
+    ]
+   },
+   "menu": {
+    "menuRenderer": {
+     "topLevelButtons": [
+      {
+       "buttonRenderer": {
+        "icon": {
+         "iconType": "PLAY_ARROW"
+        },
+        "navigationEndpoint": {
+         "watchPlaylistEndpoint": {
+          "playlistId": "MLPRb_po_1"
+         }
+        }
+       }
+      }
+     ]
+    }
+   },
+   "thumbnail": {
+    "croppedSquareThumbnailRenderer": {
+     "thumbnail": {
+      "thumbnails": [
+       {
+        "url": "https://example.com/locker-60",
+        "width": 60,
+        "height": 60
+       },
+       {
+        "url": "https://example.com/locker-120",
+        "width": 120,
+        "height": 120
+       }
+      ]
+     }
+    }
+   },
+   "secondSubtitle": {
+    "runs": [
+     {
+      "text": "2 songs"
+     },
+     {
+      "text": " • "
+     },
+     {
+      "text": "7 minutes"
+     }
+    ]
+   }
+  }
+ }
+}

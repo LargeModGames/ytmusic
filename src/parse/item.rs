@@ -224,7 +224,11 @@ pub(crate) fn responsive_item(row: &Value) -> Option<Item> {
   let title = row.text_at("flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text")?;
   let pictures = row.at("thumbnail").map(thumbnails).unwrap_or_default();
   let Some(kind) = page_type(endpoint) else {
-    return responsive_track(row).map(Item::Track);
+    // The "Shuffle all" row is not a song.
+    let is_button = endpoint.at("watchPlaylistEndpoint").is_some();
+    return responsive_track(row)
+      .filter(|_| !is_button)
+      .map(Item::Track);
   };
   let facts = row_details(row);
   card(

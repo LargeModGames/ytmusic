@@ -65,6 +65,8 @@ fn header(page: &Value) -> Option<&Value> {
     header
       .get("musicImmersiveHeaderRenderer")
       .or_else(|| header.get("musicVisualHeaderRenderer"))
+      // An uploaded artist.
+      .or_else(|| header.get("musicHeaderRenderer"))
   });
   top.or_else(|| {
     header_sections(page)
@@ -413,6 +415,22 @@ mod tests {
     assert_eq!(section(&singles), ArtistSection::Singles);
     assert_eq!(section(&shelf(None, "2025")), ArtistSection::Albums);
     assert_eq!(section(&shelf(None, "EP")), ArtistSection::Singles);
+  }
+
+  #[tokio::test]
+  async fn an_uploaded_artist_opens_with_its_id() {
+    let mock = Mock::start([Reply::json(&fixture("doc_uploaded_artist"))]).await;
+    let id = ChannelId::new("FEmusic_library_privately_owned_artist_detaila_po_1").unwrap();
+    let page = mock.signed_in().artist(&id).await.unwrap();
+    assert_eq!(page.artist.name, "Artist 1");
+    assert_eq!(page.subscribed, None);
+    let [Item::Track(first), Item::Track(_)] = page.shelves[0].shelf.items.as_slice() else {
+      panic!("{:?}", page.shelves);
+    };
+    assert_eq!(first.title, "Song 1");
+    assert!(first.available);
+    let request = &mock.requests()[0];
+    assert_eq!(request.json().str_at("browseId"), Some(id.as_str()));
   }
 
   #[tokio::test]

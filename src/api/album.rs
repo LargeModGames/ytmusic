@@ -43,7 +43,11 @@ fn album_header(id: &AlbumId, header: &Value) -> Option<Album> {
   Some(Album {
     id: id.clone(),
     title: header.text_at("title")?,
-    artists: details(header.list_at("straplineTextOne.runs")).artists,
+    // The page of an upload names the artist in the subtitle.
+    artists: match header.get("straplineTextOne") {
+      Some(line) => details(line.list_at("runs")).artists,
+      None => facts.artists,
+    },
     kind: match facts.label.as_deref() {
       Some("Single") => AlbumKind::Single,
       Some("EP") => AlbumKind::Ep,
@@ -104,6 +108,7 @@ fn album_page(id: &AlbumId, page: &Value) -> Result<(AlbumPage, usize)> {
   let header = header_sections(page)
     .iter()
     .find_map(|section| section.get("musicResponsiveHeaderRenderer"))
+    .or_else(|| page.at("header.musicDetailHeaderRenderer"))
     .ok_or_else(|| no_content(page, PART))?;
   let sections = section_list(page)
     .ok_or(Error::Shape(PART))?
@@ -344,6 +349,27 @@ mod tests {
       asked.str_at("browseId"),
       Some(playlist_id.browse_id().as_str())
     );
+  }
+
+  #[tokio::test]
+  async fn an_uploaded_album_opens_with_its_id() {
+    let mock = Mock::start([Reply::json(&fixture("doc_uploaded_album"))]).await;
+    let id = AlbumId::new("FEmusic_library_privately_owned_release_detailb_po_1").unwrap();
+    let page = mock.signed_in().album(&id).await.unwrap();
+    assert_eq!(page.album.title, "Album 1");
+    assert_eq!(page.album.artists[0].name, "Artist 1");
+    assert!(page.album.artists[0].id.is_some());
+    assert_eq!(page.album.year.as_deref(), Some("2015"));
+    assert_eq!(page.album.thumbnails.len(), 2);
+    assert_eq!(page.album.playlist_id.unwrap().as_str(), "MLPRb_po_1");
+    assert_eq!(page.tracks.len(), 2);
+    assert_eq!(page.tracks[0].kind, TrackKind::Upload);
+    assert_eq!(page.tracks[0].artists, page.album.artists);
+    assert_eq!(page.duration, Duration::from_secs(423));
+    assert_eq!(page.saved, None);
+    let request = &mock.requests()[0];
+    assert_eq!(request.json().str_at("browseId"), Some(id.as_str()));
+    assert!(request.header("authorization").is_some());
   }
 
   #[tokio::test]
