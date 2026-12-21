@@ -25,6 +25,9 @@ const CHUNK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const TRIES: u32 = 3;
 const FIRST_BACKOFF: Duration = Duration::from_millis(300);
 const REDIRECTS: usize = 3;
+/// The address of one client can die when the other client is capped. The second lookup
+/// goes back to the first client.
+const REFUSAL_LOOKUPS: u32 = 2;
 const ENDED_EARLY: &str = "the audio file ended too early";
 
 /// The bytes of one read, in order.
@@ -98,25 +101,29 @@ impl YtMusic {
 }
 
 impl File {
-  /// Opens a range. An expired or refused address is replaced one time.
+  /// Opens a range. It replaces an expired address, and then a refused one a few times.
   async fn open(&self, range: Range<u64>) -> Result<Response> {
     let mut address = self.address.lock().await.clone();
-    let has_expired = address.expires_at <= Instant::now();
-    if has_expired {
+    if address.expires_at <= Instant::now() {
       address = self.renew(&address).await?;
     }
-    match self.fetch(&address, &range).await {
-      Err(Error::Http { status, .. }) if !has_expired && matches!(status, 403 | 404 | 410) => {
-        log::debug!(
-          "{} address refused at byte {}",
-          address.client.name,
-          range.start
-        );
-        self.client.inner.avoided.add(&self.video, address.client);
-        let address = self.renew(&address).await?;
-        self.fetch(&address, &range).await
+    let mut lookups = 0;
+    loop {
+      match self.fetch(&address, &range).await {
+        Err(Error::Http { status, .. })
+          if lookups < REFUSAL_LOOKUPS && matches!(status, 403 | 404 | 410) =>
+        {
+          log::debug!(
+            "{} address refused at byte {}",
+            address.client.name,
+            range.start
+          );
+          self.client.inner.avoided.add(&self.video, address.client);
+          address = self.renew(&address).await?;
+          lookups += 1;
+        }
+        result => return result,
       }
-      result => result,
     }
   }
 
@@ -458,7 +465,40 @@ mod tests {
     assert!(matches!(error, Error::Http { status: 403, .. }));
     assert!(!format!("{error} {error:?}").contains("secret"));
     assert!(next().await.is_none());
-    assert_eq!(mock.requests().len(), 4);
+    assert_eq!(mock.requests().len(), 6);
+  }
+
+  #[tokio::test]
+  async fn a_read_survives_a_dead_address_and_a_capped_client() {
+    let chunk = CHUNK as usize;
+    let first_address_is_dead = AtomicBool::new(false);
+    let mock = server(move |request| {
+      let range = asked(request);
+      let is_dead = match request.path.as_str() {
+        IOS_FILE => range.start >= chunk && !first_address_is_dead.swap(true, Ordering::SeqCst),
+        _ => true,
+      };
+      if is_dead {
+        return Reply::new(403, "");
+      }
+      part(range)
+    })
+    .await;
+    let reader = reader(&mock.guest()).await;
+    let data = reader.read_all(0..2 * CHUNK).await.unwrap();
+    assert!(data == audio()[..2 * chunk]);
+    assert_eq!(
+      log(&mock),
+      [
+        lookup(),
+        file(IOS_FILE, 0..chunk),
+        file(IOS_FILE, chunk..2 * chunk),
+        lookup(),
+        file(VISIONOS_FILE, chunk..2 * chunk),
+        lookup(),
+        file(IOS_FILE, chunk..2 * chunk),
+      ]
+    );
   }
 
   #[tokio::test]
