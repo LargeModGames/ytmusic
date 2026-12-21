@@ -164,6 +164,8 @@ impl YtMusic {
     })
   }
 
+  /// The next page of a queue. The server ties it to [`YtMusic::visitor_id`]: a client
+  /// with another visitor gets the first tracks again.
   pub async fn watch_next(&self, next: &Continuation) -> Result<Page<Track>> {
     let answer = self
       .send_continuation("next", next.as_str(), Access::Optional)
