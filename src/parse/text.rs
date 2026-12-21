@@ -72,6 +72,7 @@ fn is_statistic(text: &str) -> bool {
       "play",
       "song",
       "track",
+      "episode",
       "subscriber",
       "audience",
       "listener",
@@ -94,6 +95,18 @@ pub(crate) struct Details {
   pub year: Option<String>,
   /// Counts such as "1.2B plays" or "57 songs", in the order of the server.
   pub statistics: Vec<String>,
+}
+
+impl Details {
+  /// The number of entries in a list, for example "57 songs".
+  pub(crate) fn track_count(&self) -> Option<u32> {
+    let is_track_count = |s: &&String| {
+      ["song", "track", "episode", "item"]
+        .iter()
+        .any(|word| s.contains(word))
+    };
+    count(self.statistics.iter().find(is_track_count)?)
+  }
 }
 
 fn artist_refs(group: &[&Value]) -> Vec<ArtistRef> {
@@ -218,6 +231,17 @@ mod tests {
       let facts = details(&["Ann", " • ", title].map(|text| json!({ "text": text })));
       assert_eq!(facts.album.unwrap().title, title);
     }
+  }
+
+  #[test]
+  fn an_episode_count_is_not_an_artist() {
+    let facts = details(&[
+      json!({"text": "Auto playlist"}),
+      json!({"text": " • "}),
+      json!({"text": "1,007 episodes"}),
+    ]);
+    assert_eq!(facts.track_count(), Some(1007));
+    assert!(facts.artists.is_empty());
   }
 
   #[test]

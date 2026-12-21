@@ -280,11 +280,7 @@ fn card(
     "PLAYLIST" => Some(Item::Playlist(Playlist {
       id: PlaylistId::new(browse_id).ok()?,
       title,
-      track_count: facts
-        .statistics
-        .iter()
-        .find(|s| s.contains("song") || s.contains("track") || s.contains("item"))
-        .and_then(|s| super::count(s)),
+      track_count: facts.track_count(),
       author: facts.artists.into_iter().next(),
       description: subtitle,
       thumbnails,
