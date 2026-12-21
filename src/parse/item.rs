@@ -1,4 +1,4 @@
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::{browse_target, details, page_type, thumbnails, Details};
 use crate::ids::{AlbumId, ChannelId, PlaylistId, SetVideoId, VideoId};
@@ -385,6 +385,15 @@ pub(crate) fn two_row_item(card_json: &Value) -> Option<Item> {
   }))
 }
 
+/// Parses a card of the newer view model form, which only an account gets.
+fn lockup(view: &Value) -> Option<Item> {
+  two_row_item(&json!({
+    "title": { "simpleText": view.str_at("metadata.lockupMetadataViewModel.title.content")? },
+    "thumbnailRenderer": view.at("contentImage.thumbnailViewModel.image"),
+    "navigationEndpoint": view.at("rendererContext.commandContext.onTap.innertubeCommand"),
+  }))
+}
+
 /// Parses a podcast episode row.
 fn episode(row: &Value) -> Option<Track> {
   let length = row.list_at("playbackProgress.musicPlaybackProgressRenderer.durationText.runs");
@@ -466,6 +475,18 @@ pub(crate) fn shelf(section: &Value) -> Option<Shelf> {
       more,
     });
   }
+  if let Some(grid) = section.at("musicGridCarouselShelfViewModel") {
+    let more = grid.at("headerTrailingButton.buttonViewModel.onTap.innertubeCommand");
+    return filled(Shelf {
+      title: grid
+        .str_at("header.sectionHeaderViewModel.headline.content")
+        .unwrap_or_default()
+        .to_owned(),
+      strapline: None,
+      items: items(grid.list_at("contents")),
+      more: more.and_then(browse_target),
+    });
+  }
   let grid = section.at("gridRenderer")?;
   filled(Shelf {
     title: grid
@@ -490,6 +511,8 @@ pub(crate) fn items(entries: &[Value]) -> Vec<Item> {
         two_row_item(card)
       } else if let Some(row) = entry.at("musicMultiRowListItemRenderer") {
         episode(row).map(Item::Track)
+      } else if let Some(view) = entry.at("lockupViewModel") {
+        lockup(view)
       } else {
         responsive_item(entry.at("musicResponsiveListItemRenderer")?)
       }
@@ -509,7 +532,6 @@ impl BrowseTarget {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use serde_json::json;
 
   fn card_json(kind: &str, id: &str, subtitle: Value) -> Value {
     json!({ "musicTwoRowItemRenderer": {

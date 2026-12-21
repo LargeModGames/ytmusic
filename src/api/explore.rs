@@ -341,6 +341,22 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn the_home_feed_of_an_account_has_a_shelf_of_view_models() {
+    let mock = mock(&["home_signed"]).await;
+    let home = mock.signed_in().home().await.unwrap();
+    assert_eq!(home.shelves.items.len(), 3);
+    let shelf = &home.shelves.items[2];
+    assert_eq!(shelf.title, "Text 38");
+    assert_eq!(shelf.more.as_ref().unwrap().browse_id, "FEmusic_history");
+    let [Item::Playlist(mix)] = shelf.items.as_slice() else {
+      panic!("{shelf:?}");
+    };
+    assert_eq!(mix.title, "Text 37");
+    assert!(mix.id.is_generated());
+    assert_eq!(mix.thumbnails.len(), 2);
+  }
+
+  #[tokio::test]
   async fn a_chip_opens_the_home_feed_with_its_params() {
     let mock = mock(&["home"]).await;
     let chip = BrowseTarget::new("FEmusic_home", Some("a%3D%3D".to_owned()));
