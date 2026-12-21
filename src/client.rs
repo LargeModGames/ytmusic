@@ -95,9 +95,9 @@ impl Builder {
         http,
         base_url: self.base_url.unwrap_or_else(|| MUSIC_ORIGIN.to_owned()),
         region: self.region,
-        // One page can need several calls at once. A long crawl stays below 7200 calls an hour.
-        pace: Pace::new(12.0, 2.0),
-        player_pace: Pace::new(8.0, 0.2),
+        // One page can need several calls at once. A long crawl stays below 3600 calls an hour.
+        pace: Pace::new(12.0, 1.0),
+        player_pace: Pace::new(8.0, 0.08),
         visitor: Mutex::new(self.visitor_id),
         session: Mutex::new(SessionSlot {
           session: self.session,
