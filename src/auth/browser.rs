@@ -1,8 +1,9 @@
 //! Sign-in through an installed browser with a profile of its own.
 //!
-//! The window is a normal browser window without remote control. After it closes,
-//! the browser opens one more time without a window and lists the YouTube cookies
-//! of that profile. The normal profile of the user is never touched.
+//! The window is a normal browser window without remote control. When the history of
+//! the profile shows YouTube Music, the window closes. The browser then opens one more
+//! time without a window and lists the YouTube cookies of that profile. The normal
+//! profile of the user is never touched.
 
 use std::{
   io,
@@ -24,10 +25,18 @@ use super::{Cookie, Session};
 use crate::{Error, Result};
 
 const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
+/// The pages after a sign-in. An account without Premium can land on the second one.
+const LANDINGS: [&str; 2] = [
+  "https://music.youtube.com/",
+  "https://www.youtube.com/premium",
+];
 const PROFILE: &str = "ytmusic-sign-in";
 const START_LIMIT: Duration = Duration::from_secs(20);
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
 const POLL: Duration = Duration::from_millis(100);
+const HISTORY_POLL: Duration = Duration::from_secs(1);
+/// The last cookie arrives with the page itself.
+const LANDING_TIME: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Family {
@@ -220,9 +229,22 @@ pub struct SignIn {
 }
 
 impl SignIn {
-  /// Waits until the user closes the browser.
-  pub async fn closed(&mut self) {
-    let _ = self.window.wait().await;
+  /// Waits until the sign-in is complete or the user closes the browser.
+  /// The host sets the time limit.
+  pub async fn wait(&mut self) {
+    let files: &[&str] = match self.browser.family {
+      Family::Firefox => &["places.sqlite-wal", "places.sqlite"],
+      Family::Chromium => &["Default/History", "Default/History-journal"],
+    };
+    while timeout(HISTORY_POLL, self.window.wait()).await.is_err() {
+      for file in files {
+        let history = tokio::fs::read(self.profile.join(file)).await;
+        if history.is_ok_and(|history| has_landed(&history)) {
+          sleep(LANDING_TIME).await;
+          return;
+        }
+      }
+    }
   }
 
   /// Closes the browser when it is still open and takes the session. The profile is
@@ -269,6 +291,16 @@ impl Control {
     }
     Err(no_answer())
   }
+}
+
+/// Looks for a visit to a landing page in the bytes of a history file.
+fn has_landed(history: &[u8]) -> bool {
+  LANDINGS.iter().any(|page| {
+    history
+      .windows(page.len() + 1)
+      // After `=` the address is only a part of the address of another page.
+      .any(|part| part[0] != b'=' && &part[1..] == page.as_bytes())
+  })
 }
 
 /// Reads the cookie form of both protocols.
@@ -468,6 +500,22 @@ mod tests {
       let arguments = format!("{:?}", command.as_std());
       assert!(!arguments.contains("remote-debugging"), "{arguments}");
       assert!(!arguments.contains("headless"), "{arguments}");
+    }
+  }
+
+  #[test]
+  fn only_a_visit_to_the_landing_page_ends_the_sign_in() {
+    assert!(has_landed(
+      b"\x05\x11https://music.youtube.com/YouTube Music"
+    ));
+    assert!(has_landed(b"\x01https://www.youtube.com/premium?x=1"));
+    for other in [
+      "",
+      SIGN_IN_URL,
+      "https://accounts.google.com/x?continue=https://music.youtube.com/",
+      "\x01https://www.youtube.com/",
+    ] {
+      assert!(!has_landed(other.as_bytes()), "{other}");
     }
   }
 
