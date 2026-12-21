@@ -1,0 +1,25 @@
+{
+ "contents": [
+  {
+   "searchSuggestionsSectionRenderer": {
+    "contents": [
+     {
+      "historySuggestionRenderer": {
+       "suggestion": { "runs": [{ "text": "Text 1" }] },
+       "navigationEndpoint": { "searchEndpoint": { "query": "Text 1" } },
+       "serviceEndpoint": { "feedbackEndpoint": { "feedbackToken": "feedbackToken-1" } },
+       "icon": { "iconType": "HISTORY" }
+      }
+     },
+     {
+      "searchSuggestionRenderer": {
+       "suggestion": { "runs": [{ "text": "Text", "bold": true }, { "text": " 2" }] },
+       "navigationEndpoint": { "searchEndpoint": { "query": "Text 2" } },
+       "icon": { "iconType": "SEARCH" }
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

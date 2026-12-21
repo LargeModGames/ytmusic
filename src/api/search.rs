@@ -100,9 +100,13 @@ impl YtMusic {
     result_page(&self.send(Call::account(ENDPOINT, body)).await?)
   }
 
+  /// Completes a query, and names a few items that match it.
   pub async fn search_suggestions(&self, input: &str) -> Result<Vec<Suggestion>> {
-    let _ = input;
-    todo!()
+    if input.trim().is_empty() {
+      return Ok(Vec::new());
+    }
+    let call = Call::read("music/get_search_suggestions", json!({ "input": input }));
+    suggestions(&self.send(call).await?)
   }
 }
 
@@ -225,6 +229,43 @@ fn corrected_query(entry: &Value) -> Option<String> {
     .or_else(|| notice.text_at("correctedQuery"))
 }
 
+fn suggestions(answer: &Value) -> Result<Vec<Suggestion>> {
+  // The server leaves the list out when it has no suggestion.
+  if answer.at("contents").is_none() {
+    return Ok(Vec::new());
+  }
+  // The server uses two layouts: a list of sections, or one shelf.
+  let groups: Vec<&Value> = ["searchSuggestionsSectionRenderer", "musicShelfRenderer"]
+    .iter()
+    .flat_map(|key| answer.find_all(key))
+    .collect();
+  if groups.is_empty() {
+    return Err(Error::Shape("search suggestions"));
+  }
+  Ok(
+    groups
+      .iter()
+      .flat_map(|group| group.list_at("contents"))
+      .filter_map(suggestion)
+      .collect(),
+  )
+}
+
+fn suggestion(entry: &Value) -> Option<Suggestion> {
+  if let Some(row) = entry.at("musicResponsiveListItemRenderer") {
+    return responsive_item(row).map(|item| Suggestion::Item(Box::new(item)));
+  }
+  let earlier = entry.at("historySuggestionRenderer");
+  let query = earlier.or_else(|| entry.at("searchSuggestionRenderer"))?;
+  Some(Suggestion::Query {
+    text: query
+      .str_at("navigationEndpoint.searchEndpoint.query")
+      .map(str::to_owned)
+      .or_else(|| query.text_at("suggestion"))?,
+    from_history: earlier.is_some(),
+  })
+}
+
 #[cfg(test)]
 mod tests {
   use std::time::Duration;
@@ -322,6 +363,7 @@ mod tests {
     assert!(songs.items.is_empty());
     assert!(client.search_library("").await.unwrap().items.is_empty());
     assert!(client.search_all("\t").await.unwrap().shelves.is_empty());
+    assert!(client.search_suggestions(" ").await.unwrap().is_empty());
     assert!(mock.requests().is_empty());
   }
 
@@ -461,6 +503,56 @@ mod tests {
     assert_eq!(page.next, Some(Continuation::from_token("continuation-1")));
   }
 
+  #[tokio::test]
+  async fn suggestions_hold_queries_and_items_in_both_layouts() {
+    for name in ["search_suggestions", "search_suggestions_shelf"] {
+      let mock = mock(name).await;
+      let found = mock.guest().search_suggestions("two w").await.unwrap();
+      let request = &mock.requests()[0];
+      assert_eq!(
+        request.path,
+        "/youtubei/v1/music/get_search_suggestions?prettyPrint=false"
+      );
+      assert_eq!(request.json().str_at("input"), Some("two w"));
+      assert_eq!(request.header("authorization"), None);
+      let query = Suggestion::Query {
+        text: "query".to_owned(),
+        from_history: false,
+      };
+      assert_eq!(found[..2], [query.clone(), query], "{name}");
+      let [Suggestion::Item(artist), Suggestion::Item(song)] = &found[2..] else {
+        panic!("{name}: {found:?}");
+      };
+      assert!(matches!(**artist, Item::Artist(_)), "{name}");
+      let song = track(song);
+      assert_eq!(song.kind, TrackKind::Song, "{name}");
+      assert!(song.album.as_ref().unwrap().id.is_some(), "{name}");
+    }
+  }
+
+  #[tokio::test]
+  async fn an_earlier_query_is_marked() {
+    let mock = mock("doc_search_history").await;
+    let found = mock.signed_in().search_suggestions("te").await.unwrap();
+    let query = |text: &str, from_history| Suggestion::Query {
+      text: text.to_owned(),
+      from_history,
+    };
+    assert_eq!(found, [query("Text 1", true), query("Text 2", false)]);
+  }
+
+  #[tokio::test]
+  async fn no_suggestion_is_an_empty_list_and_an_unknown_list_is_an_error() {
+    let unknown = json!({ "contents": [{ "newRenderer": {} }] });
+    let mock = Mock::start([Reply::json(&json!({})), Reply::json(&unknown)]).await;
+    let client = mock.guest();
+    assert!(client.search_suggestions("zz").await.unwrap().is_empty());
+    assert!(matches!(
+      client.search_suggestions("zz").await,
+      Err(Error::Shape(_))
+    ));
+  }
+
   const LIVE_PAUSE: Duration = Duration::from_millis(500);
 
   #[tokio::test]
@@ -508,5 +600,13 @@ mod tests {
     let found = client.search_all("jazz").await.unwrap();
     assert!(found.top.is_some());
     assert!(found.shelves.iter().any(|shelf| shelf.items.len() > 5));
+  }
+
+  #[tokio::test]
+  #[ignore = "calls the live service"]
+  async fn live_suggestions_complete_a_query() {
+    let client = YtMusic::new().unwrap();
+    let found = client.search_suggestions("jaz").await.unwrap();
+    assert!(found.iter().any(|s| matches!(s, Suggestion::Query { .. })));
   }
 }
