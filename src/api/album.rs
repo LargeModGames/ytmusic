@@ -108,11 +108,21 @@ fn album_page(id: &AlbumId, page: &Value) -> Result<(AlbumPage, usize)> {
   let sections = section_list(page)
     .ok_or(Error::Shape(PART))?
     .list_at("contents");
-  let album = album_header(id, header).ok_or(Error::Shape(PART))?;
   let rows: Vec<&Value> = sections
     .iter()
     .flat_map(|section| section.list_at("musicShelfRenderer.contents"))
     .collect();
+  let mut album = album_header(id, header).ok_or(Error::Shape(PART))?;
+  if album.playlist_id.is_none() {
+    // An upcoming album has no play button.
+    album.playlist_id = rows.iter().find_map(|row| {
+      let list = row.str_at(
+        "musicResponsiveListItemRenderer.flexColumns.0.musicResponsiveListItemFlexColumnRenderer\
+         .text.runs.0.navigationEndpoint.watchEndpoint.playlistId",
+      )?;
+      PlaylistId::new(list).ok()
+    });
+  }
   let mut other_versions = Vec::new();
   let mut related = Vec::new();
   for section in sections {
@@ -278,6 +288,16 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn an_upcoming_album_takes_its_playlist_from_a_song() {
+    let released = open(&fixture("album")).await.unwrap().album.playlist_id;
+    let mut page = fixture("album");
+    list(&mut page, BUTTONS).clear();
+    let upcoming = open(&page).await.unwrap().album.playlist_id;
+    assert!(upcoming.is_some());
+    assert_eq!(upcoming, released);
+  }
+
+  #[tokio::test]
   async fn an_explicit_single_without_other_releases_is_read() {
     let mut page = fixture("album");
     let path = BUTTONS.replace("/buttons", "");
@@ -368,12 +388,14 @@ mod tests {
   async fn a_live_album_has_songs_and_is_found_by_its_playlist() {
     let client = YtMusic::new().unwrap();
     let id = AlbumId::new("MPREb_yXhSI4FCUo6").unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
     let page = client.album(&id).await.unwrap();
     assert!(!page.tracks.is_empty() && !page.duration.is_zero());
     assert!(page.tracks.iter().all(|t| t.kind == TrackKind::Song));
     assert!(!page.album.artists.is_empty());
     assert_eq!(page.saved, None);
     let list = page.album.playlist_id.unwrap();
+    tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(client.album_of_playlist(&list).await.unwrap(), id);
   }
 }
