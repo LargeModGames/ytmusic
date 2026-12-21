@@ -108,7 +108,9 @@ impl Builder {
         region: self.region,
         // One page can need several calls at once. A long crawl stays below 3600 calls an hour.
         pace: Pace::new(12.0, 1.0),
-        player_pace: Pace::new(8.0, 0.08),
+        // The server permits a guest approximately 300 lookups an hour. This pace gives
+        // at most 30 + 288 in the first hour and 288 in each hour after it.
+        player_pace: Pace::new(30.0, 0.08),
         avoided: Avoided::default(),
         visitor: Mutex::new(self.visitor_id),
         visitor_turn: tokio::sync::Mutex::default(),

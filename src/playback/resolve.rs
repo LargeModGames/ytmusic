@@ -865,6 +865,18 @@ pub(super) mod tests {
     assert_eq!(mock.requests().len(), 2);
   }
 
+  #[tokio::test(start_paused = true)]
+  async fn thirty_quick_skips_do_not_wait_and_the_next_ones_do() {
+    let client = YtMusic::new().unwrap();
+    let start = Instant::now();
+    for _ in 0..30 {
+      client.inner.player_pace.wait_turn().await.unwrap();
+    }
+    assert_eq!(start.elapsed(), Duration::ZERO);
+    client.inner.player_pace.wait_turn().await.unwrap();
+    assert!(start.elapsed() >= Duration::from_secs(12));
+  }
+
   #[tokio::test]
   async fn the_best_aac_file_follows_the_limit() {
     let mock = Mock::with(|request| {
