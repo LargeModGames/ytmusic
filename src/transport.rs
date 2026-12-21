@@ -95,6 +95,7 @@ impl YtMusic {
     }
     let mut wait = FIRST_BACKOFF;
     for attempt in 1.. {
+      let turn = self.inner.visitor_turn().await;
       self.inner.pace.wait_turn().await?;
       let result = self.send_once(&call).await;
       let error = match result {
@@ -113,6 +114,7 @@ impl YtMusic {
       if !again || attempt >= TRIES {
         return Err(error);
       }
+      drop(turn);
       log::debug!(
         "{} failed ({error}), try {} follows",
         call.endpoint,
@@ -295,6 +297,8 @@ fn asks_for_sign_in(answer: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
+  use std::sync::atomic::{AtomicUsize, Ordering};
+
   use super::*;
   use crate::auth::{Identity, Session};
   use crate::testing::{Mock, Reply};
@@ -320,6 +324,70 @@ mod tests {
       Some("visitor-1")
     );
     assert_eq!(requests[1].json().str_at("browseId"), Some("X"));
+  }
+
+  /// A server that gives each request without a visitor id a new one.
+  async fn visitors() -> Mock {
+    let count = AtomicUsize::new(0);
+    Mock::with(move |request| {
+      let visitor = match request.header("x-goog-visitor-id") {
+        Some(known) => known.to_owned(),
+        None => format!("visitor-{}", count.fetch_add(1, Ordering::SeqCst)),
+      };
+      Reply::json(&json!({ "responseContext": { "visitorData": visitor } }))
+    })
+    .await
+  }
+
+  #[tokio::test]
+  async fn calls_that_start_together_get_one_visitor() {
+    let mock = visitors().await;
+    let client = mock.guest();
+    let (a, b, c) = tokio::join!(
+      client.send(read()),
+      client.send(read()),
+      client.send(read())
+    );
+    for answer in [a, b, c] {
+      let visitor = answer.unwrap()["responseContext"]["visitorData"].clone();
+      assert_eq!(visitor, "visitor-0");
+    }
+    assert_eq!(client.visitor_id().as_deref(), Some("visitor-0"));
+  }
+
+  #[tokio::test]
+  async fn a_failed_first_call_lets_the_next_one_learn_the_visitor() {
+    let answer = json!({ "responseContext": { "visitorData": "visitor-1" } });
+    let mock = Mock::start([
+      Reply::new(400, "{}"),
+      Reply::json(&answer),
+      Reply::json(&answer),
+    ])
+    .await;
+    let client = mock.guest();
+    let (a, b, c) = tokio::join!(
+      client.send(read()),
+      client.send(read()),
+      client.send(read())
+    );
+    assert!(a.is_err() && b.is_ok() && c.is_ok());
+    let requests = mock.requests();
+    let sent: Vec<_> = requests
+      .iter()
+      .map(|r| r.header("x-goog-visitor-id"))
+      .collect();
+    assert_eq!(sent, [None, None, Some("visitor-1")]);
+  }
+
+  #[tokio::test]
+  async fn a_rate_limit_of_the_first_call_stops_the_calls_that_wait_for_it() {
+    let mock = Mock::with(|_| Reply::new(429, "")).await;
+    let client = mock.guest();
+    let (a, b) = tokio::join!(client.send(read()), client.send(read()));
+    for result in [a, b] {
+      assert!(matches!(result, Err(Error::RateLimited { .. })));
+    }
+    assert_eq!(mock.requests().len(), 1);
   }
 
   #[tokio::test]

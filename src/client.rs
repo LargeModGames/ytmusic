@@ -34,6 +34,8 @@ pub(crate) struct Inner {
   pub(crate) player_pace: Pace,
   pub(crate) avoided: Avoided,
   visitor: Mutex<Option<String>>,
+  /// The call that learns the visitor id holds it, see [`Inner::visitor_turn`].
+  visitor_turn: tokio::sync::Mutex<()>,
   session: Mutex<SessionSlot>,
   changes: watch::Sender<u64>,
 }
@@ -109,6 +111,7 @@ impl Builder {
         player_pace: Pace::new(8.0, 0.08),
         avoided: Avoided::default(),
         visitor: Mutex::new(self.visitor_id),
+        visitor_turn: tokio::sync::Mutex::default(),
         session: Mutex::new(SessionSlot {
           session: self.session,
           epoch: 0,
@@ -193,6 +196,23 @@ impl Inner {
       .lock()
       .unwrap_or_else(PoisonError::into_inner)
       .clone()
+  }
+
+  /// Lets one call after the other pass until a visitor id is known. A page token works
+  /// only with the visitor id of its answer, and two first calls get two ids.
+  pub(crate) async fn visitor_turn(&self) -> Option<tokio::sync::MutexGuard<'_, ()>> {
+    if self.visitor_id().is_some() {
+      return None;
+    }
+    let turn = self.visitor_turn.lock().await;
+    self.visitor_id().is_none().then_some(turn)
+  }
+
+  /// Keeps the visitor id of a player answer, unless a catalog call learns one now.
+  pub(crate) fn offer_visitor_id(&self, answer: &Value) {
+    if let Ok(_turn) = self.visitor_turn.try_lock() {
+      self.learn_visitor_id(answer);
+    }
   }
 
   pub(crate) fn learn_visitor_id(&self, answer: &Value) {

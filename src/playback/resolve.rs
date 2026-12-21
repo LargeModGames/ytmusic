@@ -191,9 +191,13 @@ impl YtMusic {
     let had_visitor = self.inner.visitor_id().is_some();
     let mut answer = self.player(client, id).await?;
     // The refusal of a client without a visitor id holds one.
-    let learned = !had_visitor && self.inner.visitor_id().is_some();
-    if learned && is_blocked(&refusal_text(&answer)) {
-      answer = self.player(client, id).await?;
+    if !had_visitor && is_blocked(&refusal_text(&answer)) {
+      let turn = self.inner.visitor_turn().await;
+      self.inner.learn_visitor_id(&answer);
+      drop(turn);
+      if self.inner.visitor_id().is_some() {
+        answer = self.player(client, id).await?;
+      }
     }
     parse(&answer, id, client)
   }
@@ -288,7 +292,7 @@ impl YtMusic {
     let bytes = response.bytes().await.map_err(failed)?;
     let answer = serde_json::from_slice(&bytes)
       .map_err(|_| Refusal::Client(Error::Shape("the player answer is not JSON")))?;
-    inner.learn_visitor_id(&answer);
+    inner.offer_visitor_id(&answer);
     Ok(answer)
   }
 }
@@ -669,6 +673,44 @@ pub(super) mod tests {
     assert_eq!(clients(&mock), ["92", "101", "101"]);
     let visitor = client.visitor_id();
     assert_eq!(visitor.as_deref(), Some("visitor-of-the-refusal"));
+  }
+
+  #[tokio::test]
+  async fn a_lookup_does_not_wait_for_the_first_catalog_call_and_leaves_it_the_visitor() {
+    let mock = Mock::with(|request| Reply::json(&files(request))).await;
+    let (client, video) = (mock.guest(), id());
+    let turn = client.inner.visitor_turn().await;
+    let playback = tokio::time::timeout(Duration::from_secs(5), client.playback(&video));
+    playback.await.unwrap().unwrap();
+    assert_eq!(client.visitor_id(), None);
+    drop(turn);
+    client.playback(&video).await.unwrap();
+    assert_eq!(client.visitor_id().as_deref(), Some("visitor-data"));
+  }
+
+  #[tokio::test]
+  async fn a_refused_lookup_uses_the_visitor_of_the_first_catalog_call() {
+    let mock = Mock::with(|request| match request.header("x-youtube-client-name") {
+      Some("92") => Reply::new(400, "{}"),
+      _ if request.header("x-goog-visitor-id") == Some("catalog") => Reply::json(&files(request)),
+      _ => not_a_bot(),
+    })
+    .await;
+    let client = mock.guest();
+    let turn = client.inner.visitor_turn().await;
+    let catalog_call = async {
+      while mock.requests().len() < 2 {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+      }
+      let answer = json!({ "responseContext": { "visitorData": "catalog" } });
+      client.inner.learn_visitor_id(&answer);
+      drop(turn);
+    };
+    let id = id();
+    let (playback, ()) = tokio::join!(client.playback(&id), catalog_call);
+    playback.unwrap();
+    assert_eq!(clients(&mock), ["92", "101", "101"]);
+    assert_eq!(client.visitor_id().as_deref(), Some("catalog"));
   }
 
   #[tokio::test]
