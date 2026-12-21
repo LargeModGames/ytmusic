@@ -180,10 +180,10 @@ fn playlists(list: List<'_>) -> Result<Page<Playlist>> {
     };
     playlist.owned = Some(is_owned(row, &playlist.id));
     // An automatic playlist has a description in the place of the author.
-    let author = playlist.author.as_ref().map(|author| &author.name);
-    if author == playlist.description.as_ref() {
-      playlist.author = None;
-    }
+    let description = playlist.description.as_ref();
+    playlist
+      .author
+      .take_if(|author| author.id.is_none() && Some(&author.name) == description);
     Some(playlist)
   })
 }
@@ -522,6 +522,25 @@ pub(super) mod tests {
       let playlists = client.library_playlists().await;
       assert!(matches!(playlists, Err(Error::Shape(_))), "{playlists:?}");
     }
+  }
+
+  #[tokio::test]
+  async fn a_playlist_with_only_an_author_under_its_title_keeps_the_author() {
+    let endpoint = |id: &str, kind: &str| {
+      json!({ "browseEndpoint": { "browseId": id, "browseEndpointContextSupportedConfigs": {
+        "browseEndpointContextMusicConfig": { "pageType": kind },
+      } } })
+    };
+    let ann = endpoint("UCann", "MUSIC_PAGE_TYPE_USER_CHANNEL");
+    let tile = json!({ "musicTwoRowItemRenderer": {
+      "title": { "runs": [{ "text": "Gym" }] },
+      "subtitle": { "runs": [{ "text": "Ann", "navigationEndpoint": ann }] },
+      "navigationEndpoint": endpoint("VLPLgym", "MUSIC_PAGE_TYPE_PLAYLIST"),
+    } });
+    let page = page_with(json!([{ "gridRenderer": { "items": [tile] } }]));
+    let mock = Mock::start([Reply::json(&page)]).await;
+    let page = mock.signed_in().library_playlists().await.unwrap();
+    assert_eq!(page.items[0].author.as_ref().unwrap().name, "Ann");
   }
 
   #[tokio::test]
