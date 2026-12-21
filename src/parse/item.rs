@@ -277,15 +277,33 @@ fn card(
   }
 }
 
-/// The playlist that the play button of a card starts.
+/// The playlist that the play button of a card starts, or that its "save" entry names.
 fn play_playlist(row: &Value) -> Option<PlaylistId> {
-  let button = row.at("thumbnailOverlay").or_else(|| row.at("overlay"))?;
-  let endpoint = button.at(
-    "musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint",
-  )?;
-  endpoint
-    .str_at("watchPlaylistEndpoint.playlistId")
-    .or_else(|| endpoint.str_at("watchEndpoint.playlistId"))
+  let button = row.at("thumbnailOverlay").or_else(|| row.at("overlay"));
+  let played = button
+    .and_then(|button| {
+      button.at(
+        "musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint",
+      )
+    })
+    .and_then(|endpoint| {
+      endpoint
+        .str_at("watchPlaylistEndpoint.playlistId")
+        .or_else(|| endpoint.str_at("watchEndpoint.playlistId"))
+    });
+  // Without Premium, the play button of some albums opens an offer.
+  let saved = || {
+    row
+      .list_at("menu.menuRenderer.items")
+      .iter()
+      .find_map(|item| {
+        item.str_at(
+          "toggleMenuServiceItemRenderer.toggledServiceEndpoint.likeEndpoint.target.playlistId",
+        )
+      })
+  };
+  played
+    .or_else(saved)
     .and_then(|id| PlaylistId::new(id).ok())
 }
 

@@ -474,6 +474,30 @@ mod tests {
     assert!(found.shelves.is_empty());
   }
 
+  #[test]
+  fn an_album_that_needs_premium_names_its_audio_playlist() {
+    let row = json!({
+      "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": {
+        "text": { "runs": [{ "text": "Text 1" }] } } }],
+      "navigationEndpoint": { "browseEndpoint": {
+        "browseId": "MPREb_item-1",
+        "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": {
+          "pageType": "MUSIC_PAGE_TYPE_ALBUM" } } } },
+      "overlay": { "musicItemThumbnailOverlayRenderer": { "content": { "musicPlayButtonRenderer": {
+        "playNavigationEndpoint": { "showDialogCommand": {} } } } } },
+      "menu": { "menuRenderer": { "items": [
+        { "menuNavigationItemRenderer": { "navigationEndpoint": {
+          "watchPlaylistEndpoint": { "playlistId": "RDAMPLOLAK5uy_list-1" } } } },
+        { "toggleMenuServiceItemRenderer": { "toggledServiceEndpoint": {
+          "likeEndpoint": { "target": { "playlistId": "OLAK5uy_list-1" } } } } },
+      ] } },
+    });
+    let Some(Item::Album(album)) = responsive_item(&row) else {
+      panic!("not an album");
+    };
+    assert_eq!(album.playlist_id.unwrap().as_str(), "OLAK5uy_list-1");
+  }
+
   #[tokio::test]
   async fn titled_groups_stay_separate_shelves() {
     let mock = mock("search_songs").await;
