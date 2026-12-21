@@ -106,6 +106,17 @@ fn menu_service<'a>(row: &'a Value, endpoint: &str) -> Option<&'a Value> {
     })
 }
 
+/// Other menu entries, such as "not interested", carry a feedback token too.
+fn history_token(row: &Value) -> Option<String> {
+  row
+    .list_at("menu.menuRenderer.items")
+    .iter()
+    .filter_map(|item| item.at("menuServiceItemRenderer"))
+    .find(|entry| entry.str_at("icon.iconType") == Some("REMOVE_FROM_HISTORY"))?
+    .str_at("serviceEndpoint.feedbackEndpoint.feedbackToken")
+    .map(str::to_owned)
+}
+
 /// The "view credits" entry names the song version of a row that plays a video.
 fn credited_song(row: &Value) -> Option<VideoId> {
   row
@@ -196,11 +207,11 @@ pub(crate) fn responsive_track(row: &Value) -> Option<Track> {
     like: like_status(row),
     library: library_state(row),
     plays: facts.statistics.into_iter().next(),
-    history_token: menu_service(row, "feedbackEndpoint")
-      .and_then(|endpoint| endpoint.str_at("feedbackToken"))
-      .map(str::to_owned),
-    upload_id: menu_service(row, "confirmDialogEndpoint")
-      .and_then(|dialog| dialog.find("entityId")?.as_str())
+    history_token: history_token(row),
+    upload_id: row
+      .at("menu")
+      .and_then(|menu| menu.find("musicDeletePrivatelyOwnedEntityCommand"))
+      .and_then(|command| command.str_at("entityId"))
       .map(str::to_owned),
   })
 }
@@ -517,5 +528,43 @@ mod tests {
     assert_eq!(like("INDIFFERENT", "LIKE", false), Some(LikeStatus::Liked));
     assert_eq!(like("LIKE", "INDIFFERENT", true), Some(LikeStatus::Liked));
     assert_eq!(like("LIKE", "INDIFFERENT", false), None);
+  }
+
+  fn row_with_menu(items: Value) -> Value {
+    let title = json!({ "text": { "runs": [{ "text": "Song" }] } });
+    json!({
+      "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": title }],
+      "menu": { "menuRenderer": { "items": items } },
+    })
+  }
+
+  #[test]
+  fn only_the_history_entry_of_a_menu_gives_the_history_token() {
+    let entry = |icon: &str, token: &str| {
+      json!({ "menuServiceItemRenderer": {
+        "icon": { "iconType": icon },
+        "serviceEndpoint": { "feedbackEndpoint": { "feedbackToken": token } },
+      } })
+    };
+    let home = responsive_track(&row_with_menu(json!([entry("NOT_INTERESTED", "a")])));
+    assert_eq!(home.unwrap().history_token, None);
+    let menu = json!([
+      entry("NOT_INTERESTED", "a"),
+      entry("REMOVE_FROM_HISTORY", "b")
+    ]);
+    let history = responsive_track(&row_with_menu(menu)).unwrap();
+    assert_eq!(history.history_token.as_deref(), Some("b"));
+  }
+
+  #[test]
+  fn an_upload_gives_the_id_of_its_delete_dialog() {
+    let command = json!({ "musicDeletePrivatelyOwnedEntityCommand": { "entityId": "t_po_1" } });
+    let button = json!({ "confirmButton": { "buttonRenderer": { "command": command } } });
+    let dialog = json!({ "content": { "confirmDialogRenderer": button } });
+    let menu = json!([{ "menuNavigationItemRenderer": {
+      "navigationEndpoint": { "confirmDialogEndpoint": dialog },
+    } }]);
+    let track = responsive_track(&row_with_menu(menu)).unwrap();
+    assert_eq!(track.upload_id.as_deref(), Some("t_po_1"));
   }
 }
