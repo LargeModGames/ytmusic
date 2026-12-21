@@ -20,7 +20,7 @@ rustls-tls-webpki-roots = ["reqwest/rustls-tls-webpki-roots"]
 native-tls = ["reqwest/native-tls"]
 # The desktop sign-in: a Chromium-family or Firefox browser with a profile of
 # its own. Phones use `Session::from_cookies` with the cookies of a web view.
-browser-login = ["dep:tokio-tungstenite", "dep:futures-util", "dep:tempfile", "tokio/process", "tokio/fs"]
+browser-login = ["dep:tokio-tungstenite", "dep:futures-util", "tokio/fs", "tokio/net", "tokio/process"]
 
 [dependencies]
 bytes = "1"
@@ -35,7 +35,6 @@ thiserror = "2"
 tokio = { version = "1.44", features = ["rt", "sync", "time"] }
 url = "2.5"
 futures-util = { version = "0.3", optional = true, default-features = false, features = ["sink", "std"] }
-tempfile = { version = "3", optional = true }
 tokio-tungstenite = { version = "0.30", optional = true }
 
 [dev-dependencies]

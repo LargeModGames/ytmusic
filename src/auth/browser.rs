@@ -1,1 +1,549 @@
 //! Sign-in through an installed browser with a profile of its own.
+//!
+//! The window is a normal browser window without remote control. After it closes,
+//! the browser opens one more time without a window and lists the YouTube cookies
+//! of that profile. The normal profile of the user is never touched.
+
+use std::{
+  io,
+  path::{Path, PathBuf},
+  process::Stdio,
+  time::Duration,
+};
+
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{json, Value};
+use tokio::{
+  net::TcpStream,
+  process::{Child, Command},
+  time::{sleep, timeout, Instant},
+};
+use tokio_tungstenite::{connect_async, tungstenite::Message, MaybeTlsStream, WebSocketStream};
+
+use super::{Cookie, Session};
+use crate::{Error, Result};
+
+const SIGN_IN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fmusic.youtube.com%2F";
+const PROFILE: &str = "ytmusic-sign-in";
+const START_LIMIT: Duration = Duration::from_secs(20);
+const CLOSE_LIMIT: Duration = Duration::from_secs(10);
+const POLL: Duration = Duration::from_millis(100);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Family {
+  Firefox,
+  Chromium,
+}
+
+/// An installed browser that can show the sign-in page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Browser {
+  name: &'static str,
+  program: PathBuf,
+  family: Family,
+}
+
+impl Browser {
+  /// The installed browsers. Firefox comes first, because Chrome on Windows can bind a
+  /// session to the browser, and a copy of a bound session ends after a few hours.
+  pub fn installed() -> Vec<Self> {
+    candidates()
+      .into_iter()
+      .filter(|browser| browser.program.is_file())
+      .collect()
+  }
+
+  pub fn name(&self) -> &str {
+    self.name
+  }
+
+  /// Opens the sign-in page. `folder` is a private folder of the host. The profile
+  /// lives there until the sign-in ends.
+  pub async fn sign_in(&self, folder: &Path) -> Result<SignIn> {
+    let profile = self.profile_folder(folder);
+    remove_profile(&profile).await?;
+    self.create_profile(&profile).await.map_err(profile_error)?;
+    let mut command = self.command(&profile);
+    match self.family {
+      Family::Firefox => command.args(["--new-window", SIGN_IN_URL]),
+      Family::Chromium => command.args(["--disable-sync", "--new-window", SIGN_IN_URL]),
+    };
+    let window = command.spawn().map_err(|_| cannot_start())?;
+    Ok(SignIn {
+      browser: self.clone(),
+      profile,
+      window,
+    })
+  }
+
+  /// A snap can write only below its own folder.
+  fn profile_folder(&self, folder: &Path) -> PathBuf {
+    if self.program.starts_with("/snap/bin") {
+      if let (Some(home), Some(snap)) = (std::env::var_os("HOME"), self.program.file_name()) {
+        let snap = Path::new(&home).join("snap").join(snap);
+        return snap.join("common").join(PROFILE);
+      }
+    }
+    folder.join(PROFILE)
+  }
+
+  async fn create_profile(&self, profile: &Path) -> io::Result<()> {
+    let mut builder = tokio::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.create(profile).await?;
+    if self.family == Family::Firefox {
+      let settings = "user_pref(\"browser.shell.checkDefaultBrowser\", false);\n\
+                      user_pref(\"browser.aboutwelcome.enabled\", false);\n";
+      tokio::fs::write(profile.join("user.js"), settings).await?;
+    }
+    Ok(())
+  }
+
+  fn command(&self, profile: &Path) -> Command {
+    let mut command = Command::new(&self.program);
+    match self.family {
+      Family::Firefox => {
+        command.args(["--new-instance", "--profile"]).arg(profile);
+        // The first process on Windows is a launcher that does not wait by default.
+        #[cfg(windows)]
+        command.arg("--wait-for-browser");
+      }
+      Family::Chromium => {
+        let mut folder = std::ffi::OsString::from("--user-data-dir=");
+        folder.push(profile);
+        command.arg(folder);
+        command.args(["--no-first-run", "--no-default-browser-check"]);
+      }
+    }
+    command
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null())
+      .kill_on_drop(true);
+    command
+  }
+
+  /// Opens the closed profile without a window and lists its cookies.
+  async fn read(&self, profile: &Path) -> Result<Session> {
+    let (mut control, mut process) = self.control(profile).await?;
+    let answer = timeout(START_LIMIT, self.cookies(&mut control)).await;
+    let close = match self.family {
+      Family::Firefox => "browser.close",
+      Family::Chromium => "Browser.close",
+    };
+    let _ = timeout(POLL * 20, control.call(close, json!({}))).await;
+    stop(&mut process).await;
+    let (cookies, user_agent) = answer.map_err(|_| no_answer())??;
+    let session = Session::from_cookies(cookies)?;
+    Ok(match user_agent {
+      Some(agent) => session.with_user_agent(agent),
+      None => session,
+    })
+  }
+
+  async fn control(&self, profile: &Path) -> Result<(Control, Child)> {
+    let mut command = self.command(profile);
+    command.arg("--remote-debugging-port=0");
+    let port_file = match self.family {
+      Family::Firefox => {
+        command.arg("--headless");
+        profile.join("WebDriverBiDiServer.json")
+      }
+      Family::Chromium => {
+        command.args(["--headless=new", "about:blank"]);
+        profile.join("DevToolsActivePort")
+      }
+    };
+    let _ = tokio::fs::remove_file(&port_file).await;
+    let process = command.spawn().map_err(|_| cannot_start())?;
+    let end = Instant::now() + START_LIMIT;
+    while Instant::now() < end {
+      let text = tokio::fs::read_to_string(&port_file)
+        .await
+        .unwrap_or_default();
+      if let Some(address) = self.control_address(&text) {
+        if let Ok((socket, _)) = connect_async(address).await {
+          return Ok((Control { socket, last_id: 0 }, process));
+        }
+      }
+      sleep(POLL).await;
+    }
+    Err(no_answer())
+  }
+
+  fn control_address(&self, port_file: &str) -> Option<String> {
+    match self.family {
+      Family::Firefox => {
+        let server: Value = serde_json::from_str(port_file).ok()?;
+        let port = u16::try_from(server["ws_port"].as_u64()?).ok()?;
+        Some(format!("ws://127.0.0.1:{port}/session"))
+      }
+      Family::Chromium => {
+        let (port, path) = port_file.trim().split_once('\n')?;
+        let port: u16 = port.trim().parse().ok()?;
+        Some(format!("ws://127.0.0.1:{port}{}", path.trim()))
+      }
+    }
+  }
+
+  async fn cookies(&self, control: &mut Control) -> Result<(Vec<Cookie>, Option<String>)> {
+    let (agent, list) = match self.family {
+      Family::Firefox => {
+        let session = control
+          .call("session.new", json!({ "capabilities": {} }))
+          .await?;
+        let agent = session["capabilities"]["userAgent"].clone();
+        (agent, control.call("storage.getCookies", json!({})).await?)
+      }
+      Family::Chromium => {
+        let version = control.call("Browser.getVersion", json!({})).await?;
+        let agent = version["userAgent"].clone();
+        (agent, control.call("Storage.getCookies", json!({})).await?)
+      }
+    };
+    let cookies = list["cookies"].as_array().ok_or_else(no_answer)?;
+    // The window that signed in did not have the "Headless" mark.
+    let agent = agent
+      .as_str()
+      .map(|agent| agent.replace("HeadlessChrome", "Chrome"));
+    Ok((cookies.iter().filter_map(read_cookie).collect(), agent))
+  }
+}
+
+/// An open sign-in window.
+pub struct SignIn {
+  browser: Browser,
+  profile: PathBuf,
+  window: Child,
+}
+
+impl SignIn {
+  /// Waits until the user closes the browser.
+  pub async fn closed(&mut self) {
+    let _ = self.window.wait().await;
+  }
+
+  /// Closes the browser when it is still open and takes the session. The profile is
+  /// removed, also after an error.
+  pub async fn finish(mut self) -> Result<Session> {
+    stop(&mut self.window).await;
+    let session = self.browser.read(&self.profile).await;
+    let removed = remove_profile(&self.profile).await;
+    let session = session?;
+    removed?;
+    Ok(session)
+  }
+
+  /// Closes the browser and removes the profile.
+  pub async fn cancel(mut self) -> Result<()> {
+    stop(&mut self.window).await;
+    remove_profile(&self.profile).await
+  }
+}
+
+/// One control connection to the browser on the loopback address.
+struct Control {
+  socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+  last_id: u64,
+}
+
+impl Control {
+  async fn call(&mut self, method: &str, params: Value) -> Result<Value> {
+    self.last_id += 1;
+    let request = json!({ "id": self.last_id, "method": method, "params": params });
+    let request = Message::text(request.to_string());
+    self.socket.send(request).await.map_err(|_| no_answer())?;
+    while let Some(Ok(message)) = self.socket.next().await {
+      let Message::Text(text) = message else {
+        continue;
+      };
+      let mut answer: Value = serde_json::from_str(text.as_str()).map_err(|_| no_answer())?;
+      if answer["id"].as_u64() == Some(self.last_id) {
+        return match answer.get_mut("result") {
+          Some(result) => Ok(result.take()),
+          None => Err(no_answer()),
+        };
+      }
+    }
+    Err(no_answer())
+  }
+}
+
+/// Reads the cookie form of both protocols.
+fn read_cookie(cookie: &Value) -> Option<Cookie> {
+  let value = &cookie["value"];
+  let value = value.as_str().or_else(|| value["value"].as_str())?;
+  let expiry = ["expires", "expiry"]
+    .into_iter()
+    .find_map(|key| cookie[key].as_f64())
+    .filter(|seconds| *seconds > 0.0);
+  Some(
+    Cookie::new(cookie["name"].as_str()?, value, cookie["domain"].as_str()?)
+      .with_path(cookie["path"].as_str().unwrap_or("/"))
+      .with_expiry(expiry.map(|seconds| seconds as i64)),
+  )
+}
+
+/// Asks the browser to close, so that it saves its cookies, and stops it after a limit.
+async fn stop(process: &mut Child) {
+  if let (Ok(None), Some(id)) = (process.try_wait(), process.id()) {
+    let id = id.to_string();
+    let mut request = if cfg!(windows) {
+      let mut request = Command::new("taskkill");
+      request.args(["/T", "/PID", &id]);
+      request
+    } else {
+      let mut request = Command::new("kill");
+      request.args(["-TERM", &id]);
+      request
+    };
+    request
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null());
+    let _ = request.status().await;
+  }
+  if timeout(CLOSE_LIMIT, process.wait()).await.is_err() {
+    let _ = process.kill().await;
+  }
+}
+
+/// Removes the profile. A late child process can hold a file for a short time.
+async fn remove_profile(profile: &Path) -> Result<()> {
+  let end = Instant::now() + CLOSE_LIMIT;
+  loop {
+    match tokio::fs::remove_dir_all(profile).await {
+      Ok(()) => return Ok(()),
+      Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+      Err(error) if Instant::now() >= end => return Err(profile_error(error)),
+      Err(_) => sleep(POLL).await,
+    }
+  }
+}
+
+fn candidates() -> Vec<Browser> {
+  let mut list = Vec::new();
+  let mut add = |name, family, program| {
+    list.push(Browser {
+      name,
+      program,
+      family,
+    });
+  };
+  if cfg!(windows) {
+    let roots: Vec<PathBuf> = ["ProgramFiles", "ProgramFiles(x86)", "LocalAppData"]
+      .into_iter()
+      .filter_map(std::env::var_os)
+      .map(PathBuf::from)
+      .collect();
+    for (name, family, path) in [
+      ("Firefox", Family::Firefox, "Mozilla Firefox/firefox.exe"),
+      (
+        "Chrome",
+        Family::Chromium,
+        "Google/Chrome/Application/chrome.exe",
+      ),
+      (
+        "Edge",
+        Family::Chromium,
+        "Microsoft/Edge/Application/msedge.exe",
+      ),
+      (
+        "Brave",
+        Family::Chromium,
+        "BraveSoftware/Brave-Browser/Application/brave.exe",
+      ),
+    ] {
+      for root in &roots {
+        add(name, family, root.join(path));
+      }
+    }
+  } else if cfg!(target_os = "macos") {
+    for (name, family, path) in [
+      (
+        "Firefox",
+        Family::Firefox,
+        "Firefox.app/Contents/MacOS/firefox",
+      ),
+      (
+        "Chrome",
+        Family::Chromium,
+        "Google Chrome.app/Contents/MacOS/Google Chrome",
+      ),
+      (
+        "Edge",
+        Family::Chromium,
+        "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+      ),
+      (
+        "Brave",
+        Family::Chromium,
+        "Brave Browser.app/Contents/MacOS/Brave Browser",
+      ),
+      (
+        "Chromium",
+        Family::Chromium,
+        "Chromium.app/Contents/MacOS/Chromium",
+      ),
+    ] {
+      add(name, family, Path::new("/Applications").join(path));
+    }
+  } else {
+    // `/usr/bin/firefox` of Ubuntu only starts the snap, so the snap comes first.
+    let mut folders = vec![PathBuf::from("/snap/bin")];
+    folders.extend(
+      std::env::var_os("PATH")
+        .iter()
+        .flat_map(std::env::split_paths)
+        .filter(|folder| folder.is_absolute()),
+    );
+    for (name, family, program) in [
+      ("Firefox", Family::Firefox, "firefox"),
+      ("Chrome", Family::Chromium, "google-chrome-stable"),
+      ("Chrome", Family::Chromium, "google-chrome"),
+      ("Chromium", Family::Chromium, "chromium"),
+      ("Chromium", Family::Chromium, "chromium-browser"),
+      ("Brave", Family::Chromium, "brave-browser"),
+      ("Brave", Family::Chromium, "brave"),
+      ("Edge", Family::Chromium, "microsoft-edge-stable"),
+    ] {
+      for folder in &folders {
+        add(name, family, folder.join(program));
+      }
+    }
+  }
+  list
+}
+
+fn cannot_start() -> Error {
+  Error::Login("the browser did not start".to_owned())
+}
+
+fn no_answer() -> Error {
+  Error::Login("the browser did not give the sign-in back".to_owned())
+}
+
+fn profile_error(error: io::Error) -> Error {
+  Error::Login(format!(
+    "the sign-in folder is not usable: {}",
+    error.kind()
+  ))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn browser(family: Family) -> Browser {
+    Browser {
+      name: "Test",
+      program: PathBuf::from("/opt/browser"),
+      family,
+    }
+  }
+
+  #[test]
+  fn the_control_address_stays_on_the_loopback_host() {
+    let chromium = browser(Family::Chromium);
+    let address = chromium.control_address("4321\n/devtools/browser/abc\n");
+    assert_eq!(
+      address.as_deref(),
+      Some("ws://127.0.0.1:4321/devtools/browser/abc")
+    );
+    let firefox = browser(Family::Firefox);
+    let address = firefox.control_address(r#"{"ws_host":"example.test","ws_port":4321}"#);
+    assert_eq!(address.as_deref(), Some("ws://127.0.0.1:4321/session"));
+    for half_written in ["", "4321", "{\"ws_port\":", "{\"ws_port\":99999}"] {
+      assert_eq!(chromium.control_address(half_written), None);
+      assert_eq!(firefox.control_address(half_written), None);
+    }
+  }
+
+  #[test]
+  fn the_sign_in_window_has_no_remote_control() {
+    for family in [Family::Firefox, Family::Chromium] {
+      let command = browser(family).command(Path::new("/tmp/profile"));
+      let arguments = format!("{:?}", command.as_std());
+      assert!(!arguments.contains("remote-debugging"), "{arguments}");
+      assert!(!arguments.contains("headless"), "{arguments}");
+    }
+  }
+
+  #[test]
+  fn both_cookie_forms_are_read() {
+    let chromium =
+      json!({ "name": "A", "value": "b", "domain": ".youtube.com", "path": "/", "expires": -1 });
+    let firefox = json!({
+      "name": "A", "value": { "type": "string", "value": "b" },
+      "domain": ".youtube.com", "path": "/", "expiry": 1_900_000_000,
+    });
+    let plain = Cookie::new("A", "b", ".youtube.com");
+    assert_eq!(read_cookie(&chromium), Some(plain.clone()));
+    assert_eq!(
+      read_cookie(&firefox),
+      Some(plain.with_expiry(Some(1_900_000_000)))
+    );
+    assert_eq!(read_cookie(&json!({ "name": "A" })), None);
+  }
+
+  #[tokio::test]
+  async fn a_profile_of_an_earlier_sign_in_is_removed() {
+    let folder = tempfile::tempdir().unwrap();
+    let profile = folder.path().join(PROFILE);
+    std::fs::create_dir_all(profile.join("Default")).unwrap();
+    std::fs::write(profile.join("Default/Cookies"), "old").unwrap();
+    remove_profile(&profile).await.unwrap();
+    remove_profile(&profile).await.unwrap();
+    assert!(!profile.exists() && folder.path().exists());
+  }
+
+  /// Puts invented cookies into a new profile, closes the browser and reads them back.
+  #[tokio::test]
+  #[ignore = "starts the installed browsers without a window"]
+  async fn the_cookies_of_a_closed_profile_are_read() {
+    let expiry = 2_000_000_000;
+    for browser in Browser::installed() {
+      let folder = tempfile::tempdir().unwrap();
+      let profile = browser.profile_folder(folder.path());
+      browser.create_profile(&profile).await.unwrap();
+      let (mut control, mut process) = browser.control(&profile).await.unwrap();
+      if browser.family == Family::Firefox {
+        let start = json!({ "capabilities": {} });
+        control.call("session.new", start).await.unwrap();
+      }
+      for name in ["SAPISID", "LOGIN_INFO"] {
+        let (method, cookie) = match browser.family {
+          Family::Firefox => (
+            "storage.setCookie",
+            json!({ "cookie": {
+              "name": name, "value": { "type": "string", "value": "invented" },
+              "domain": ".youtube.com", "path": "/", "secure": true, "expiry": expiry,
+            } }),
+          ),
+          Family::Chromium => (
+            "Storage.setCookies",
+            json!({ "cookies": [{
+              "name": name, "value": "invented", "domain": ".youtube.com",
+              "path": "/", "secure": true, "expires": expiry,
+            }] }),
+          ),
+        };
+        control.call(method, cookie).await.unwrap();
+      }
+      let close = match browser.family {
+        Family::Firefox => "browser.close",
+        Family::Chromium => "Browser.close",
+      };
+      let _ = control.call(close, json!({})).await;
+      stop(&mut process).await;
+
+      let session = browser.read(&profile).await.unwrap();
+      assert!(session.is_signed_in(), "{}", browser.name());
+      let agent = session.user_agent().unwrap();
+      assert!(agent.starts_with("Mozilla/5.0") && !agent.contains("Headless"));
+      remove_profile(&profile).await.unwrap();
+    }
+  }
+}
