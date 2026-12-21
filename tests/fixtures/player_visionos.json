@@ -1,0 +1,166 @@
+{
+ "responseContext": {
+  "visitorData": "visitor-data"
+ },
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true
+ },
+ "streamingData": {
+  "expiresInSeconds": "21540",
+  "adaptiveFormats": [
+   {
+    "itag": 137,
+    "url": "https://example.com/1",
+    "mimeType": "video/mp4; codecs=\"avc1.640020\"",
+    "bitrate": 371162,
+    "width": 1080,
+    "height": 1080,
+    "initRange": {
+     "start": "0",
+     "end": "742"
+    },
+    "indexRange": {
+     "start": "743",
+     "end": "1182"
+    },
+    "lastModified": "1680221831781907",
+    "contentLength": "11021707",
+    "quality": "hd1080",
+    "fps": 25,
+    "qualityLabel": "1080p",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 369483,
+    "approxDurationMs": "238640",
+    "qualityOrdinal": "QUALITY_ORDINAL_1080P"
+   },
+   {
+    "itag": 134,
+    "url": "https://example.com/2",
+    "mimeType": "video/mp4; codecs=\"avc1.4D4015\"",
+    "bitrate": 24450,
+    "width": 360,
+    "height": 360,
+    "initRange": {
+     "start": "0",
+     "end": "740"
+    },
+    "indexRange": {
+     "start": "741",
+     "end": "1180"
+    },
+    "lastModified": "1680221957669781",
+    "contentLength": "686571",
+    "quality": "medium",
+    "fps": 25,
+    "qualityLabel": "360p",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 23016,
+    "highReplication": true,
+    "approxDurationMs": "238640",
+    "qualityOrdinal": "QUALITY_ORDINAL_360P"
+   },
+   {
+    "itag": 139,
+    "url": "https://example.com/3",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"",
+    "bitrate": 50454,
+    "initRange": {
+     "start": "0",
+     "end": "676"
+    },
+    "indexRange": {
+     "start": "677",
+     "end": "996"
+    },
+    "lastModified": "1680221399993417",
+    "contentLength": "1457322",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 48854,
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "approxDurationMs": "238639",
+    "audioSampleRate": "22050",
+    "audioChannels": 2,
+    "loudnessDb": 3.8900003,
+    "trackAbsoluteLoudnessLkfs": -10.11,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 140,
+    "url": "https://example.com/4",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 131086,
+    "initRange": {
+     "start": "0",
+     "end": "667"
+    },
+    "indexRange": {
+     "start": "668",
+     "end": "987"
+    },
+    "lastModified": "1680221399977991",
+    "contentLength": "3864998",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 129568,
+    "highReplication": true,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "238639",
+    "audioSampleRate": "44100",
+    "audioChannels": 2,
+    "loudnessDb": 3.8900003,
+    "trackAbsoluteLoudnessLkfs": -10.11,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 251,
+    "url": "https://example.com/5",
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 150149,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "663"
+    },
+    "lastModified": "1714521901520678",
+    "contentLength": "4035012",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 135255,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "238661",
+    "audioSampleRate": "48000",
+    "audioChannels": 2,
+    "loudnessDb": 3.88,
+    "trackAbsoluteLoudnessLkfs": -10.12,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   }
+  ],
+  "hlsManifestUrl": "https://example.com/6",
+  "serverAbrStreamingUrl": "https://example.com/7"
+ },
+ "playerConfig": {
+  "audioConfig": {
+   "perceptualLoudnessDb": -10.11,
+   "enablePerFormatLoudness": true,
+   "trackAbsoluteLoudnessLkfs": -10.11,
+   "loudnessTargetLkfs": -14,
+   "loudnessNormalizationConfig": {
+    "applyStatefulNormalization": false,
+    "preserveStatefulLoudnessTarget": true,
+    "maxStatefulTimeThresholdSec": 300,
+    "minimumLoudnessTargetLkfs": -31
+   }
+  }
+ },
+ "videoDetails": {
+  "videoId": "video-00001",
+  "title": "Text 1",
+  "lengthSeconds": "239",
+  "isLiveContent": false
+ }
+}

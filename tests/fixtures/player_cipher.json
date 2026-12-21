@@ -1,0 +1,100 @@
+{
+ "responseContext": {
+  "visitorData": "visitor-data"
+ },
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true,
+  "audioOnlyPlayability": {
+   "audioOnlyPlayabilityRenderer": {
+    "audioOnlyAvailability": "FEATURE_AVAILABILITY_ALLOWED"
+   }
+  },
+  "miniplayer": {
+   "miniplayerRenderer": {
+    "playbackMode": "PLAYBACK_MODE_ALLOW"
+   }
+  },
+  "contextParams": "Q0FFU0FnZ0I="
+ },
+ "streamingData": {
+  "expiresInSeconds": "21540",
+  "adaptiveFormats": [
+   {
+    "itag": 140,
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 131086,
+    "initRange": {
+     "start": "0",
+     "end": "667"
+    },
+    "indexRange": {
+     "start": "668",
+     "end": "987"
+    },
+    "lastModified": "1680221399977991",
+    "contentLength": "3864998",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 129568,
+    "highReplication": true,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "238639",
+    "audioSampleRate": "44100",
+    "audioChannels": 2,
+    "loudnessDb": -3.1099997,
+    "signatureCipher": "s=invented&sp=sig&url=https%3A%2F%2Fexample.com%2Ffile",
+    "trackAbsoluteLoudnessLkfs": -10.11,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 251,
+    "mimeType": "audio/webm; codecs=\"opus\"",
+    "bitrate": 150149,
+    "initRange": {
+     "start": "0",
+     "end": "258"
+    },
+    "indexRange": {
+     "start": "259",
+     "end": "663"
+    },
+    "lastModified": "1714521901520678",
+    "contentLength": "4035012",
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "averageBitrate": 135255,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "approxDurationMs": "238661",
+    "audioSampleRate": "48000",
+    "audioChannels": 2,
+    "loudnessDb": -3.12,
+    "signatureCipher": "s=invented&sp=sig&url=https%3A%2F%2Fexample.com%2Ffile",
+    "trackAbsoluteLoudnessLkfs": -10.12,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   }
+  ],
+  "serverAbrStreamingUrl": "https://example.com/1"
+ },
+ "playerConfig": {
+  "audioConfig": {
+   "loudnessDb": -3.1099997,
+   "perceptualLoudnessDb": -10.11,
+   "enablePerFormatLoudness": true,
+   "trackAbsoluteLoudnessLkfs": -10.11,
+   "loudnessTargetLkfs": -7,
+   "loudnessNormalizationConfig": {
+    "applyStatefulNormalization": false,
+    "preserveStatefulLoudnessTarget": true,
+    "maxStatefulTimeThresholdSec": 300,
+    "minimumLoudnessTargetLkfs": -31
+   }
+  }
+ },
+ "videoDetails": {
+  "videoId": "video-00001",
+  "title": "Text 1",
+  "lengthSeconds": "239",
+  "isLiveContent": false
+ }
+}

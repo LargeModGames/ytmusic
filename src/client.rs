@@ -8,9 +8,11 @@ use tokio::sync::watch;
 use crate::auth::Session;
 use crate::json::Nav;
 use crate::pace::Pace;
+use crate::playback::Avoided;
 use crate::transport::MUSIC_ORIGIN;
 use crate::Result;
 
+const PLAYER_ORIGIN: &str = "https://www.youtube.com";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const TIMEOUT: Duration = Duration::from_secs(20);
 
@@ -23,11 +25,14 @@ pub struct YtMusic {
 pub(crate) struct Inner {
   pub(crate) http: reqwest::Client,
   pub(crate) base_url: String,
+  /// The host of the stream lookups.
+  pub(crate) player_url: String,
   pub(crate) region: Option<String>,
   /// The pace of the catalog and account calls.
   pub(crate) pace: Pace,
   /// The pace of the stream lookups, with a cool-down of its own.
   pub(crate) player_pace: Pace,
+  pub(crate) avoided: Avoided,
   visitor: Mutex<Option<String>>,
   session: Mutex<SessionSlot>,
   changes: watch::Sender<u64>,
@@ -93,11 +98,16 @@ impl Builder {
     Ok(YtMusic {
       inner: Arc::new(Inner {
         http,
+        player_url: self
+          .base_url
+          .clone()
+          .unwrap_or_else(|| PLAYER_ORIGIN.to_owned()),
         base_url: self.base_url.unwrap_or_else(|| MUSIC_ORIGIN.to_owned()),
         region: self.region,
         // One page can need several calls at once. A long crawl stays below 3600 calls an hour.
         pace: Pace::new(12.0, 1.0),
         player_pace: Pace::new(8.0, 0.08),
+        avoided: Avoided::default(),
         visitor: Mutex::new(self.visitor_id),
         session: Mutex::new(SessionSlot {
           session: self.session,

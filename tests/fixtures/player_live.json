@@ -1,0 +1,90 @@
+{
+ "responseContext": {
+  "visitorData": "visitor-data"
+ },
+ "playabilityStatus": {
+  "status": "OK",
+  "playableInEmbed": true,
+  "liveStreamability": {
+   "liveStreamabilityRenderer": {
+    "videoId": "video-00001",
+    "broadcastId": "1",
+    "pollDelayMs": "15000",
+    "creatorRedirect": {
+     "hideAutoplayToggle": true
+    }
+   }
+  }
+ },
+ "streamingData": {
+  "expiresInSeconds": "21540",
+  "adaptiveFormats": [
+   {
+    "itag": 134,
+    "url": "https://example.com/1",
+    "mimeType": "video/mp4; codecs=\"avc1.4D401E\"",
+    "bitrate": 772630,
+    "width": 640,
+    "height": 360,
+    "quality": "medium",
+    "fps": 30,
+    "qualityLabel": "360p",
+    "projectionType": "RECTANGULAR",
+    "targetDurationSec": 5,
+    "maxDvrDurationSec": 43200,
+    "highReplication": true,
+    "qualityOrdinal": "QUALITY_ORDINAL_360P"
+   },
+   {
+    "itag": 139,
+    "url": "https://example.com/2",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"",
+    "bitrate": 64000,
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "targetDurationSec": 5,
+    "maxDvrDurationSec": 43200,
+    "audioQuality": "AUDIO_QUALITY_LOW",
+    "audioSampleRate": "22050",
+    "audioChannels": 2,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   },
+   {
+    "itag": 140,
+    "url": "https://example.com/3",
+    "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+    "bitrate": 144000,
+    "quality": "tiny",
+    "projectionType": "RECTANGULAR",
+    "targetDurationSec": 5,
+    "maxDvrDurationSec": 43200,
+    "highReplication": true,
+    "audioQuality": "AUDIO_QUALITY_MEDIUM",
+    "audioSampleRate": "44100",
+    "audioChannels": 2,
+    "qualityOrdinal": "QUALITY_ORDINAL_UNKNOWN"
+   }
+  ],
+  "hlsManifestUrl": "https://example.com/4",
+  "serverAbrStreamingUrl": "https://example.com/5"
+ },
+ "playerConfig": {
+  "audioConfig": {
+   "enablePerFormatLoudness": true,
+   "loudnessTargetLkfs": -14,
+   "loudnessNormalizationConfig": {
+    "applyStatefulNormalization": false,
+    "preserveStatefulLoudnessTarget": true,
+    "maxStatefulTimeThresholdSec": 300,
+    "minimumLoudnessTargetLkfs": -31
+   }
+  }
+ },
+ "videoDetails": {
+  "videoId": "video-00001",
+  "title": "Text 1",
+  "lengthSeconds": "0",
+  "isLiveContent": true,
+  "isLive": true
+ }
+}
