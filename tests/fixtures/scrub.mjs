@@ -12,10 +12,12 @@ const id = v => { let p;
   if ((p = /^(MPLA)?(UC)([A-Za-z0-9_-]{22})$/.exec(v))) return (p[1] || '') + pick('channel', p[3], n => 'UCchannel-' + pad(n, 14));
   if ((p = /^(MPREb_|MPLYt_|MPTRt_|MPAD|MPSP)(.+)$/.exec(v))) return p[1] + pick(p[1], p[2], n => 'item-' + pad(n, 6));
   if ((p = /^(VL)?(RDAMVM|RDAMPL|RDEM|RDAO|RDAT|RDMM|RDCLAK5uy_|RDTMAK5uy_|RDPN|OLAK5uy_|PL)(.+)$/.exec(v))) return (p[1] || '') + p[2] + (/^RDAMVM$/.test(p[2]) ? id(p[3]) : pick('list', p[3], n => 'list-' + pad(n, 8)));
-  return v };
+  // Service pages, the liked songs, the saved episodes and the feature flags of the service.
+  if (/^(FE[a-z_]+|FEmusic_[a-z_]*?|(VL)?(LM|SE)|[A-Z]+(_[A-Z]+)*)$/.test(v)) return v;
+  return pick('id', v, n => 'id-' + pad(n, 6)) };
 const FIXED = new Set(('Song Video Album Single EP Artist Playlist Podcast Episode Profile Station Songs Videos Albums Artists Playlists Podcasts Episodes Profiles Featured Community More Top Lyrics Related Up next About Comments ' +
  '').split(' '));
-const TITLES = /^(Top result|Top songs|Singles & EPs|Live performances|Fans might also like|Community playlists|Featured playlists|Featured on|Quick picks|Up next|Other versions|Releases for you|Moods & moments|Genres|New albums & singles|New music videos|Music videos|Trending|Top music videos|Top artists|Moods & genres|You might also like|Recommended playlists|Similar artists|Other performances|MORE FROM|Latest episodes|Playlists by .*|From your library|Clear filters|About these results|See all|More|Shuffle play|Start radio|Play next|Add to queue|Save to playlist|Save to library|Remove from library|Go to album|Go to artist|Share|View song credits|Save .*|Sign in|Play all|Shuffle|Radio|Mix|Subscribe|YT Music|Library|Uploads|Popular|All|Discover|Deep cuts|Familiar|Global|United States)$/;
+const TITLES = /^(Top result|Top songs|Singles & EPs|Live performances|Fans might also like|Community playlists|Featured playlists|Featured on|Quick picks|Up next|Other versions|Releases for you|Moods & moments|Genres|New albums & singles|New music videos|Music videos|Trending|Top music videos|Top artists|Moods & genres|You might also like|Recommended playlists|Similar artists|Other performances|MORE FROM|Latest episodes|From your library|Clear filters|About these results|See all|More|Shuffle play|Start radio|Play next|Add to queue|Save to playlist|Save to library|Remove from library|Go to album|Go to artist|Share|View song credits|Save .*|Sign in|Play all|Shuffle|Radio|Mix|Subscribe|YT Music|Library|Uploads|Popular|All|Discover|Deep cuts|Familiar|Global|United States)$/;
 const text = v => { const t = v.trim();
   if (!t || /^[•·,&|]+$/.test(t) || t === 'and' || FIXED.has(t) || TITLES.test(t)) return v;
   if (/^(\d+:)?\d+:\d\d$/.test(t) || /^\d{1,4}$/.test(t)) return v;
@@ -31,9 +33,10 @@ const walk = (o, key) => {
   if (o && typeof o === 'object') { const r = {}; for (const [k, v] of Object.entries(o)) { if (DROP.test(k)) continue; if (k === 'responseContext') { r[k] = { visitorData: 'visitor-data' }; continue } r[k] = walk(v, k) } return r }
   if (typeof o !== 'string') return o;
   if (/^(text|simpleText|content|label|title|lyricLine|sourceMessage)$/.test(key)) return text(o);
-  if (/^(continuation|token|params|feedbackToken|formItemEntityKey|opaqueToken|entityId)$/.test(key)) return pick('token', o, n => key + '-' + n);
+  if (/^(continuation|token|params|feedbackToken|formEntityKey|formItemEntityKey|opaqueToken|entityId)$/.test(key)) return pick('token', o, n => key + '-' + n);
   if (/^https?:|^\/\//.test(o)) return url(o);
-  if (/Id$|^playlistSetVideoId$|^setVideoId$/.test(key)) { if (/[sS]etVideoId$/.test(key)) return pick('set', o, n => 'SET' + pad(n, 13)); return id(o) }
+  if (/Ids?$|^playlistSetVideoId$|^setVideoId$/.test(key)) { if (/[sS]etVideoId$/.test(key)) return pick('set', o, n => 'SET' + pad(n, 13)); return id(o) }
   if (/^query$/.test(key)) return 'query';
-  return o };
+  // Only a constant of the service stays.
+  return /^[A-Z]+(_[A-Z0-9]+)+$|^[A-Z]{2,12}$|^(FEmusic_|image\/)[a-z_]+$/.test(o) ? o : pick('token', o, n => key + '-' + n) };
 const r = walk(j, ''); fs.writeFileSync(out, JSON.stringify(r, null, 1) + '\n'); console.log(out, (fs.statSync(out).size / 1024).toFixed(1) + ' KB');
