@@ -157,8 +157,8 @@ fn artist_page(id: &ChannelId, page: &Value, signed_in: bool) -> Result<ArtistPa
       id: id.clone(),
       name: header.text_at("title").ok_or(Error::Shape(PART))?,
       thumbnails: header
-        .get("thumbnail")
-        .or_else(|| header.get("foregroundThumbnail"))
+        .get("foregroundThumbnail")
+        .or_else(|| header.get("thumbnail"))
         .map(thumbnails)
         .unwrap_or_default(),
       audience: header
@@ -293,6 +293,17 @@ mod tests {
         ArtistSection::Playlists,
       ]
     );
+  }
+
+  #[tokio::test]
+  async fn the_picture_of_a_channel_is_not_its_banner() {
+    let mut page = fixture("channel");
+    let header = &mut page["header"]["musicVisualHeaderRenderer"];
+    let picture = thumbnails(&header["foregroundThumbnail"]);
+    header["thumbnail"] = json!({ "thumbnails": [{ "url": "https://example.com/banner" }] });
+    let mock = Mock::start([Reply::json(&page)]).await;
+    let page = mock.guest().artist(&id()).await.unwrap();
+    assert_eq!(page.artist.thumbnails, picture);
   }
 
   #[test]
