@@ -468,6 +468,29 @@ mod tests {
   }
 
   #[tokio::test]
+  async fn parallel_refusals_start_one_short_block() {
+    let mock = Mock::with(|_| Reply::new(429, "")).await;
+    let client = YtMusic::builder()
+      .base_url(&mock.url)
+      .visitor_id(Some("visitor-1".to_owned()))
+      .build()
+      .unwrap();
+    let send = || client.send(read());
+    let (a, b, c, d, e) = tokio::join!(send(), send(), send(), send(), send());
+    for result in [a, b, c, d, e] {
+      assert!(matches!(
+        result,
+        Err(Error::RateLimited { retry_after: None })
+      ));
+    }
+    assert_eq!(mock.requests().len(), 5);
+    assert!(matches!(
+      client.send(read()).await,
+      Err(Error::RateLimited { retry_after: Some(t) }) if t <= Duration::from_secs(60)
+    ));
+  }
+
+  #[tokio::test]
   async fn only_a_refused_web_client_pauses_the_catalog() {
     let ok = Reply::json(&json!({}));
     let mock = Mock::start([Reply::new(403, "{}"), ok, Reply::new(403, "{}")]).await;

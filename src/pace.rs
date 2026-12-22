@@ -95,10 +95,17 @@ impl Pace {
     }
   }
 
-  /// Blocks new requests for the time that the server names, or for a growing time.
+  /// Blocks new requests for the time that the server names, or for a growing time. While a
+  /// block runs, only a named time can move its end, and only to a later time.
   pub(crate) fn cool_down(&self, named: Option<Duration>) {
     let mut block = self.block();
     let now = Instant::now();
+    if let Some(end) = block.until.filter(|end| now < *end) {
+      if let Some(named) = named {
+        block.until = Some(end.max(now + named.min(LONGEST_COOL_DOWN)));
+      }
+      return;
+    }
     let recovered = block
       .until
       .is_some_and(|until| now > until + LONGEST_COOL_DOWN);
@@ -208,5 +215,22 @@ mod tests {
       counted_at: Instant::now(),
     };
     assert_eq!(bucket.take(), Some(SHORTEST_WAIT));
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_refusal_during_a_block_moves_its_end_only_to_a_later_named_time() {
+    let pace = Pace::new(12.0, 4.0);
+    let left = || pace.block().until.unwrap() - Instant::now();
+    pace.cool_down(None);
+    pace.cool_down(None);
+    pace.cool_down(Some(Duration::from_secs(5)));
+    assert_eq!(left(), FIRST_COOL_DOWN);
+    pace.cool_down(Some(Duration::from_secs(90)));
+    assert_eq!(left(), Duration::from_secs(90));
+    pace.cool_down(Some(LONGEST_COOL_DOWN * 2));
+    assert_eq!(left(), LONGEST_COOL_DOWN);
+    tokio::time::advance(LONGEST_COOL_DOWN).await;
+    pace.cool_down(None);
+    assert_eq!(left(), FIRST_COOL_DOWN * 2);
   }
 }
