@@ -96,7 +96,8 @@
 //! | [`Error::Shape`] | The service changed. Look for a new version of this crate. |
 //!
 //! The client tries a failed read two more times, and a stream lookup one more time for each
-//! app that it speaks for. It sends a change only once, because a second one can apply it twice. No error text holds an address, a cookie or a token.
+//! app that it speaks for. It sends a change only once, because a second one can apply it
+//! twice. No error text holds an address, a cookie or a token.
 //!
 //! # Rate limits
 //!
