@@ -29,8 +29,7 @@ browser-login = ["dep:tokio-tungstenite", "dep:futures-util", "tokio/fs", "tokio
 bytes = "1"
 futures-core = "0.3"
 log = "0.4"
-percent-encoding = "2.3"
-reqwest = { version = "0.12", default-features = false, features = ["gzip", "stream"] }
+reqwest = { version = "0.12", default-features = false, features = ["gzip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha1 = "0.11"
