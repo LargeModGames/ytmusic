@@ -79,7 +79,8 @@ impl Browser {
   /// Opens the sign-in page. `folder` is a private folder of the host. The profile
   /// lives there until the sign-in ends.
   pub async fn sign_in(&self, folder: &Path) -> Result<SignIn> {
-    let profile = self.profile_folder(folder);
+    // A browser can read a relative path from a folder of its own.
+    let profile = std::path::absolute(self.profile_folder(folder)).map_err(profile_error)?;
     remove_profile(&profile).await?;
     self.create_profile(&profile).await.map_err(profile_error)?;
     let mut command = self.command(&profile);
@@ -589,6 +590,19 @@ mod tests {
     remove_profile(&profile).await.unwrap();
     remove_profile(&profile).await.unwrap();
     assert!(!profile.exists() && folder.path().exists());
+  }
+
+  /// Chrome on Windows reads a relative path below its own program folder.
+  #[tokio::test]
+  async fn a_relative_folder_gives_the_browser_an_absolute_profile() {
+    let mut browser = browser(Family::Chromium);
+    browser.program = PathBuf::from(if cfg!(windows) { "whoami" } else { "true" });
+    let folder = Path::new("target/relative-sign-in");
+    let sign_in = browser.sign_in(folder).await.unwrap();
+    let profile = sign_in.profile.clone();
+    sign_in.cancel().await.unwrap();
+    std::fs::remove_dir(folder).unwrap();
+    assert!(profile.is_absolute() && profile.ends_with(folder.join(PROFILE)));
   }
 
   #[tokio::test]
