@@ -1,4 +1,5 @@
-//! Sign-in through an installed browser with a profile of its own.
+//! Sign-in through an installed browser with a profile of its own. This module needs the
+//! feature `browser-login`.
 //!
 //! The window is a normal browser window without remote control. When the history of
 //! the profile shows YouTube Music, the window closes. The browser then opens one more
@@ -62,7 +63,8 @@ pub struct Browser {
 }
 
 impl Browser {
-  /// The installed browsers. Firefox comes first, because Chrome on Windows can bind a
+  /// The installed browsers: Firefox, Chrome, Edge and Brave, and Chromium on macOS and Linux,
+  /// when they are in their usual places. Firefox comes first, because Chrome on Windows can bind a
   /// session to the browser, and a copy of a bound session ends after a few hours.
   pub fn installed() -> Vec<Self> {
     candidates()
@@ -76,8 +78,10 @@ impl Browser {
     self.name
   }
 
-  /// Opens the sign-in page. `folder` is a private folder of the host. The profile
-  /// lives there until the sign-in ends.
+  /// Opens the sign-in page. `folder` is a private folder of the host. The profile lives
+  /// there until the sign-in ends, but the profile of a snap browser lives in
+  /// `~/snap/<browser>/common`. After a crash, call [`remove_leftover_profile`]: it is not
+  /// enough to delete `folder`.
   pub async fn sign_in(&self, folder: &Path) -> Result<SignIn> {
     // A browser can read a relative path from a folder of its own.
     let profile = std::path::absolute(self.profile_folder(folder)).map_err(profile_error)?;

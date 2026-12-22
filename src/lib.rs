@@ -91,8 +91,9 @@
 //! |---|---|
 //! | [`Error::needs_sign_in`] | Ask the user to sign in. A new try does not help. |
 //! | [`Error::is_transient`] | Wait and read again. [`Error::RateLimited`] can name the time. |
-//! | [`Error::NotFound`], [`Error::Unplayable`] | Skip the item and tell the user. |
+//! | [`Error::NotFound`], [`Error::Unplayable`] | Skip the item and tell the user. For [`UnplayableReason::FileChanged`], call [`YtMusic::playback`] again. |
 //! | [`Error::Rejected`] | The server did not apply the change. Read the state again. |
+//! | [`Error::Login`] | The sign-in did not end, or a stored value is damaged. Show the text. |
 //! | [`Error::Shape`] | The service changed. Look for a new version of this crate. |
 //!
 //! The client tries a failed read two more times, and a stream lookup one more time for each
@@ -110,7 +111,7 @@
 //! # Playback
 //!
 //! [`YtMusic::playback`] asks for the files of a track, and [`YtMusic::stream`] reads one of
-//! them by byte ranges. The crate does not decode audio.
+//! them by byte ranges. The crate does not decode audio. Playback never sends the session.
 //!
 //! ```no_run
 //! # async fn play(client: ytmusic::YtMusic) -> Result<(), Box<dyn std::error::Error>> {
@@ -135,7 +136,8 @@
 //! | `native-tls` | no | TLS with the library of the system |
 //! | `browser-login` | no | The desktop sign-in in `auth::browser` |
 //!
-//! One TLS feature is necessary.
+//! One TLS feature is necessary. On Android and iOS turn on `rustls-tls-webpki-roots`, because
+//! `rustls-tls` finds no certificates there.
 
 #![warn(missing_docs)]
 
