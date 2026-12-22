@@ -381,6 +381,15 @@ mod tests {
     assert_eq!(client.visitor_id().as_deref(), Some("visitor-0"));
   }
 
+  #[tokio::test(start_paused = true)]
+  async fn a_first_call_that_is_not_polled_does_not_stop_the_others() {
+    let client = YtMusic::new().unwrap();
+    let first = client.inner.visitor_turn().await;
+    assert!(first.is_some());
+    let next = tokio::time::timeout(Duration::from_secs(60), client.inner.visitor_turn());
+    assert!(next.await.is_ok());
+  }
+
   #[tokio::test]
   async fn a_failed_first_call_lets_the_next_one_learn_the_visitor() {
     let answer = json!({ "responseContext": { "visitorData": "visitor-1" } });

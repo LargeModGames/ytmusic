@@ -15,6 +15,8 @@ use crate::{Error, Result};
 const PLAYER_ORIGIN: &str = "https://www.youtube.com";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const TIMEOUT: Duration = Duration::from_secs(20);
+/// A host can hold the first call and not poll it, so the others do not wait for it forever.
+const VISITOR_WAIT: Duration = Duration::from_secs(5);
 
 /// The client. A clone shares the connections, the session and the request pace.
 #[derive(Clone)]
@@ -239,7 +241,9 @@ impl Inner {
     if self.visitor_id().is_some() {
       return None;
     }
-    let turn = self.visitor_turn.lock().await;
+    let turn = tokio::time::timeout(VISITOR_WAIT, self.visitor_turn.lock())
+      .await
+      .ok()?;
     self.visitor_id().is_none().then_some(turn)
   }
 
