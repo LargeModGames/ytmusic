@@ -13,7 +13,7 @@ use crate::clients::{ClientInfo, IOS_PRODUCER, VISIONOS};
 use crate::ids::VideoId;
 use crate::json::Nav;
 use crate::pace::Side;
-use crate::{Error, Result, YtMusic};
+use crate::{Error, Result, UnplayableReason, YtMusic};
 
 /// The clients that get plain addresses, best one first.
 const LADDER: [&ClientInfo; 2] = [&IOS_PRODUCER, &VISIONOS];
@@ -290,7 +290,7 @@ impl YtMusic {
       "racyCheckOk": true,
     });
 
-    let failed = |error: reqwest::Error| Refusal::Final(error.into());
+    let failed = |error: reqwest::Error| Refusal::Final(Error::network(error));
     let response = request
       .body(body.to_string())
       .send()
@@ -331,10 +331,8 @@ fn blocked() -> Refusal {
   Refusal::Client(Error::RateLimited { retry_after: None })
 }
 
-fn unplayable(reason: &str) -> Error {
-  Error::Unplayable {
-    reason: reason.to_owned(),
-  }
+fn unplayable(reason: UnplayableReason) -> Error {
+  Error::Unplayable { reason }
 }
 
 /// The texts of a refusal in lower case. They are English because the call asks for it.
@@ -368,17 +366,17 @@ fn refusal(answer: &Value, code: &str) -> Refusal {
     .at("playabilityStatus.desktopLegacyAgeGateReason")
     .is_some();
   let reason = if has_age_gate || code.starts_with("AGE_") || says(&["inappropriate"]) {
-    "it has an age limit"
+    UnplayableReason::AgeLimit
   } else if code == "LIVE_STREAM_OFFLINE" {
-    "the live stream is not on air"
+    UnplayableReason::Offline
   } else if says(&["private"]) {
-    "it is private"
+    UnplayableReason::Private
   } else if says(&["premium", "payment", "members"]) {
-    "it needs a paid membership"
+    UnplayableReason::Membership
   } else if says(&["country"]) {
-    "it is not available in this country"
+    UnplayableReason::Country
   } else {
-    return Refusal::Client(unplayable("it is not available"));
+    return Refusal::Client(unplayable(UnplayableReason::Unavailable));
   };
   Refusal::Final(unplayable(reason))
 }
@@ -416,9 +414,9 @@ fn parse(answer: &Value, id: &VideoId, client: &'static ClientInfo) -> Result<Pl
   let Some(best) = audio.first() else {
     let is_live = answer.at("videoDetails.isLive").and_then(Value::as_bool);
     return Err(if is_live == Some(true) {
-      Refusal::Final(unplayable("live streams are not supported"))
+      Refusal::Final(unplayable(UnplayableReason::Live))
     } else {
-      Refusal::Client(unplayable("there is no open audio file"))
+      Refusal::Client(unplayable(UnplayableReason::NoOpenFile))
     });
   };
   Ok(Playback {
@@ -590,7 +588,7 @@ pub(super) mod tests {
 
   fn reason(result: Result<Playback>) -> String {
     match result {
-      Err(Error::Unplayable { reason }) => reason,
+      Err(Error::Unplayable { reason }) => reason.to_string(),
       other => panic!("{other:?}"),
     }
   }

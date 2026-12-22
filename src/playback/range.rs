@@ -14,7 +14,7 @@ use tokio::time::{Instant, timeout};
 
 use super::AudioFormat;
 use super::resolve::Address;
-use crate::{Error, Result, VideoId, YtMusic};
+use crate::{Error, Result, UnplayableReason, VideoId, YtMusic};
 
 /// The largest range of one request. The server slows down a request without a range.
 const CHUNK: u64 = 1024 * 1024;
@@ -138,7 +138,7 @@ impl File {
       let format = playback.audio.into_iter().find(same_file);
       *current = format
         .ok_or_else(|| Error::Unplayable {
-          reason: "its audio file changed".to_owned(),
+          reason: UnplayableReason::FileChanged,
         })?
         .address;
     }
@@ -162,7 +162,8 @@ impl File {
         );
       let response = timeout(STALL, request.send())
         .await
-        .map_err(|_| Error::Timeout)??;
+        .map_err(|_| Error::Timeout)?
+        .map_err(Error::network)?;
       let status = response.status();
       let text = |name| response.headers().get(name)?.to_str().ok();
       if status.is_redirection() {
@@ -248,7 +249,8 @@ impl Cursor {
     };
     let mut bytes = timeout(STALL, response.chunk())
       .await
-      .map_err(|_| Error::Timeout)??
+      .map_err(|_| Error::Timeout)?
+      .map_err(Error::network)?
       .ok_or(Error::Shape(ENDED_EARLY))?;
     bytes.truncate((*end - self.at) as usize);
     self.at += bytes.len() as u64;

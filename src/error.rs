@@ -11,7 +11,7 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub enum Error {
   /// The connection failed or broke.
   #[error("YouTube Music did not answer: {0}")]
-  Network(#[source] reqwest::Error),
+  Network(#[source] NetworkError),
   /// The server was silent for too long.
   #[error("YouTube Music did not answer in time")]
   Timeout,
@@ -57,8 +57,8 @@ pub enum Error {
   /// The track has no stream for this client, for example because of its country.
   #[error("this track cannot be played: {reason}")]
   Unplayable {
-    /// An English text for the user, for example "it is private".
-    reason: String,
+    /// Why. Its text is English, for example "it is private".
+    reason: UnplayableReason,
   },
   /// A session could not be made from the browser or the cookies.
   #[error("sign-in failed: {0}")]
@@ -66,6 +66,15 @@ pub enum Error {
 }
 
 impl Error {
+  pub(crate) fn network(error: reqwest::Error) -> Self {
+    if error.is_timeout() {
+      Error::Timeout
+    } else {
+      // The URL can carry a signed stream address.
+      Error::Network(NetworkError(error.without_url()))
+    }
+  }
+
   /// True when a new try of the same read can succeed without a user action.
   ///
   /// The client already tried a read again before it gave the error, so wait first. For
@@ -88,13 +97,48 @@ impl Error {
   }
 }
 
-impl From<reqwest::Error> for Error {
-  fn from(error: reqwest::Error) -> Self {
-    if error.is_timeout() {
-      Error::Timeout
-    } else {
-      // The URL can carry a signed stream address.
-      Error::Network(error.without_url())
-    }
+/// A failure of the connection.
+#[derive(Debug, thiserror::Error)]
+#[error(transparent)]
+pub struct NetworkError(reqwest::Error);
+
+impl NetworkError {
+  /// True when no connection was made, so the server did not get the call.
+  pub fn is_connect(&self) -> bool {
+    self.0.is_connect()
   }
+}
+
+/// Why a track has no stream.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, thiserror::Error)]
+#[non_exhaustive]
+pub enum UnplayableReason {
+  /// The track has an age limit.
+  #[error("it has an age limit")]
+  AgeLimit,
+  /// The live stream did not start yet, or it ended.
+  #[error("the live stream is not on air")]
+  Offline,
+  /// The track is private.
+  #[error("it is private")]
+  Private,
+  /// Only paying members can play the track.
+  #[error("it needs a paid membership")]
+  Membership,
+  /// The service does not offer the track in this country.
+  #[error("it is not available in this country")]
+  Country,
+  /// The track is a live stream.
+  #[error("live streams are not supported")]
+  Live,
+  /// The track has no audio file with an open address.
+  #[error("there is no open audio file")]
+  NoOpenFile,
+  /// The audio file was replaced during the playback. A new call of
+  /// [`YtMusic::playback`](crate::YtMusic::playback) can give the new one.
+  #[error("its audio file changed")]
+  FileChanged,
+  /// The service gave no other reason.
+  #[error("it is not available")]
+  Unavailable,
 }

@@ -162,6 +162,6 @@ struct Readme;
 
 pub use api::*;
 pub use client::{Builder, YtMusic};
-pub use error::{Error, Result};
+pub use error::{Error, NetworkError, Result, UnplayableReason};
 pub use ids::{AlbumId, ChannelId, PlaylistId, SetVideoId, VideoId};
 pub use link::Link;

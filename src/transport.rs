@@ -218,7 +218,8 @@ impl YtMusic {
       .headers(headers)
       .body(body.to_string())
       .send()
-      .await?;
+      .await
+      .map_err(Error::network)?;
 
     let status = response.status();
     if session.is_some() {
@@ -255,7 +256,7 @@ impl YtMusic {
       .get(RETRY_AFTER)
       .and_then(|value| value.to_str().ok()?.trim().parse().ok())
       .map(Duration::from_secs);
-    let bytes = response.bytes().await?;
+    let bytes = response.bytes().await.map_err(Error::network)?;
     let answer: Option<Value> = serde_json::from_slice(&bytes).ok();
     if !status.is_success() {
       let signed_in = session.is_some();

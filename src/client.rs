@@ -5,12 +5,12 @@ use std::time::Duration;
 use serde_json::Value;
 use tokio::sync::watch;
 
-use crate::Result;
 use crate::auth::Session;
 use crate::json::Nav;
 use crate::pace::Pace;
 use crate::playback::Avoided;
 use crate::transport::MUSIC_ORIGIN;
+use crate::{Error, Result};
 
 const PLAYER_ORIGIN: &str = "https://www.youtube.com";
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -98,7 +98,8 @@ impl Builder {
       .connect_timeout(CONNECT_TIMEOUT)
       .timeout(TIMEOUT)
       .redirect(reqwest::redirect::Policy::none())
-      .build()?;
+      .build()
+      .map_err(Error::network)?;
     Ok(YtMusic {
       inner: Arc::new(Inner {
         http,

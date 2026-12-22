@@ -56,7 +56,7 @@ impl YtMusic {
     let headers = session_headers(&session)?;
     for url in [play, watched] {
       let request = self.inner.http.get(url).headers(headers.clone());
-      let status = request.send().await?.status();
+      let status = request.send().await.map_err(Error::network)?.status();
       match status.as_u16() {
         200..=299 => {}
         401 => return Err(Error::SessionExpired),
