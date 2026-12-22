@@ -4,6 +4,13 @@
 //! the profile shows YouTube Music, the window closes. The browser then opens one more
 //! time without a window and lists the YouTube cookies of that profile. The normal
 //! profile of the user is never touched.
+//!
+//! The profile can hold a live Google login, so end each sign-in with [`SignIn::finish`] or
+//! [`SignIn::cancel`]. After a crash of the host, [`remove_leftover_profile`] removes it.
+//!
+//! The crate reads the cookies through a control port of the browser on 127.0.0.1. For some
+//! seconds a program of another local account can use this port too, and it has no password.
+//! Do not sign in on a computer that you share with people whom you do not trust.
 
 use std::{
   io,
@@ -33,6 +40,8 @@ const LANDINGS: [&str; 2] = [
 const PROFILE: &str = "ytmusic-sign-in";
 const START_LIMIT: Duration = Duration::from_secs(20);
 const CLOSE_LIMIT: Duration = Duration::from_secs(10);
+/// A drop blocks its thread, so it waits less.
+const DROP_LIMIT: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(100);
 const HISTORY_POLL: Duration = Duration::from_secs(1);
 /// The last cookie arrives with the page itself.
@@ -136,15 +145,14 @@ impl Browser {
   }
 
   /// Opens the closed profile without a window and lists its cookies.
-  async fn read(&self, profile: &Path) -> Result<Session> {
-    let (mut control, mut process) = self.control(profile).await?;
+  async fn read(&self, profile: &Path, window: &mut Child) -> Result<Session> {
+    let mut control = self.control(profile, window).await?;
     let answer = timeout(START_LIMIT, self.cookies(&mut control)).await;
     let close = match self.family {
       Family::Firefox => "browser.close",
       Family::Chromium => "Browser.close",
     };
     let _ = timeout(POLL * 20, control.call(close, json!({}))).await;
-    stop(&mut process).await;
     let (cookies, user_agent) = answer.map_err(|_| no_answer())??;
     let session = Session::from_cookies(cookies)?;
     Ok(match user_agent {
@@ -153,7 +161,8 @@ impl Browser {
     })
   }
 
-  async fn control(&self, profile: &Path) -> Result<(Control, Child)> {
+  /// The new browser takes the place of the closed `window`.
+  async fn control(&self, profile: &Path, window: &mut Child) -> Result<Control> {
     let mut command = self.command(profile);
     command.arg("--remote-debugging-port=0");
     let port_file = match self.family {
@@ -167,7 +176,7 @@ impl Browser {
       }
     };
     let _ = tokio::fs::remove_file(&port_file).await;
-    let process = command.spawn().map_err(|_| cannot_start())?;
+    *window = command.spawn().map_err(|_| cannot_start())?;
     let end = Instant::now() + START_LIMIT;
     while Instant::now() < end {
       let text = tokio::fs::read_to_string(&port_file)
@@ -176,7 +185,7 @@ impl Browser {
       if let Some(address) = self.control_address(&text)
         && let Ok((socket, _)) = connect_async(address).await
       {
-        return Ok((Control { socket, last_id: 0 }, process));
+        return Ok(Control { socket, last_id: 0 });
       }
       sleep(POLL).await;
     }
@@ -222,7 +231,8 @@ impl Browser {
   }
 }
 
-/// An open sign-in window.
+/// An open sign-in window. A drop closes the browser by force and tries to remove the profile.
+/// It can block the thread for some seconds.
 pub struct SignIn {
   browser: Browser,
   profile: PathBuf,
@@ -252,7 +262,8 @@ impl SignIn {
   /// removed, also after an error.
   pub async fn finish(mut self) -> Result<Session> {
     stop(&mut self.window).await;
-    let session = self.browser.read(&self.profile).await;
+    let session = self.browser.read(&self.profile, &mut self.window).await;
+    stop(&mut self.window).await;
     let removed = remove_profile(&self.profile).await;
     let session = session?;
     removed?;
@@ -264,6 +275,31 @@ impl SignIn {
     stop(&mut self.window).await;
     remove_profile(&self.profile).await
   }
+}
+
+impl Drop for SignIn {
+  fn drop(&mut self) {
+    if let (Ok(None), Some(id)) = (self.window.try_wait(), self.window.id()) {
+      let _ = close_request(id, true).status();
+    }
+    let end = std::time::Instant::now() + DROP_LIMIT;
+    while std::fs::remove_dir_all(&self.profile).is_err()
+      && self.profile.exists()
+      && std::time::Instant::now() < end
+    {
+      std::thread::sleep(POLL);
+    }
+  }
+}
+
+/// Removes the profile of a sign-in that did not end, for example after a crash of the host.
+/// `folder` is the one of [`Browser::sign_in`]. Call it only when no sign-in is open there,
+/// because it removes that profile too.
+pub async fn remove_leftover_profile(folder: &Path) -> Result<()> {
+  for browser in candidates() {
+    remove_profile(&browser.profile_folder(folder)).await?;
+  }
+  Ok(())
 }
 
 /// One control connection to the browser on the loopback address.
@@ -322,25 +358,31 @@ fn read_cookie(cookie: &Value) -> Option<Cookie> {
 /// Asks the browser to close, so that it saves its cookies, and stops it after a limit.
 async fn stop(process: &mut Child) {
   if let (Ok(None), Some(id)) = (process.try_wait(), process.id()) {
-    let id = id.to_string();
-    let mut request = if cfg!(windows) {
-      let mut request = Command::new("taskkill");
-      request.args(["/T", "/PID", &id]);
-      request
-    } else {
-      let mut request = Command::new("kill");
-      request.args(["-TERM", &id]);
-      request
-    };
-    request
-      .stdin(Stdio::null())
-      .stdout(Stdio::null())
-      .stderr(Stdio::null());
-    let _ = request.status().await;
+    let _ = Command::from(close_request(id, false)).status().await;
   }
   if timeout(CLOSE_LIMIT, process.wait()).await.is_err() {
     let _ = process.kill().await;
   }
+}
+
+/// The command that closes a browser, on Windows with its child processes.
+fn close_request(id: u32, by_force: bool) -> std::process::Command {
+  let id = id.to_string();
+  let mut request = if cfg!(windows) {
+    let mut request = std::process::Command::new("taskkill");
+    request.args(["/T", "/PID", &id]);
+    request.args(by_force.then_some("/F"));
+    request
+  } else {
+    let mut request = std::process::Command::new("kill");
+    request.args([if by_force { "-KILL" } else { "-TERM" }, &id]);
+    request
+  };
+  request
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null());
+  request
 }
 
 /// Removes the profile. A late child process can hold a file for a short time.
@@ -548,6 +590,56 @@ mod tests {
     assert!(!profile.exists() && folder.path().exists());
   }
 
+  #[tokio::test]
+  async fn a_leftover_profile_is_removed_from_the_folder_of_the_host() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir(folder.path().join(PROFILE)).unwrap();
+    std::fs::write(folder.path().join("other"), "").unwrap();
+    remove_leftover_profile(folder.path()).await.unwrap();
+    assert!(!folder.path().join(PROFILE).exists());
+    assert!(folder.path().join("other").exists());
+  }
+
+  #[tokio::test]
+  #[ignore = "starts the installed browsers without a window"]
+  async fn a_dropped_sign_in_leaves_no_browser_and_no_profile() {
+    for browser in Browser::installed() {
+      let folder = tempfile::tempdir().unwrap();
+      let profile = browser.profile_folder(folder.path());
+      browser.create_profile(&profile).await.unwrap();
+      let sign_in = SignIn {
+        browser: browser.clone(),
+        profile: profile.clone(),
+        window: closed_window(),
+      };
+      // The hidden browser runs when the host stops to wait.
+      let port_file = profile.join(match browser.family {
+        Family::Firefox => "WebDriverBiDiServer.json",
+        Family::Chromium => "DevToolsActivePort",
+      });
+      let started = async {
+        while !port_file.exists() {
+          sleep(Duration::from_millis(5)).await;
+        }
+      };
+      tokio::select! {
+        biased;
+        () = started => {}
+        _ = sign_in.finish() => panic!("{} was too fast", browser.name()),
+      }
+      // A browser that still lives makes its folder again.
+      sleep(DROP_LIMIT).await;
+      assert!(!profile.exists(), "{}", browser.name());
+    }
+  }
+
+  fn closed_window() -> Child {
+    Command::new(if cfg!(windows) { "whoami" } else { "true" })
+      .stdout(Stdio::null())
+      .spawn()
+      .unwrap()
+  }
+
   /// Puts invented cookies into a new profile, closes the browser and reads them back.
   #[tokio::test]
   #[ignore = "starts the installed browsers without a window"]
@@ -557,7 +649,8 @@ mod tests {
       let folder = tempfile::tempdir().unwrap();
       let profile = browser.profile_folder(folder.path());
       browser.create_profile(&profile).await.unwrap();
-      let (mut control, mut process) = browser.control(&profile).await.unwrap();
+      let mut window = closed_window();
+      let mut control = browser.control(&profile, &mut window).await.unwrap();
       if browser.family == Family::Firefox {
         let start = json!({ "capabilities": {} });
         control.call("session.new", start).await.unwrap();
@@ -586,9 +679,10 @@ mod tests {
         Family::Chromium => "Browser.close",
       };
       let _ = control.call(close, json!({})).await;
-      stop(&mut process).await;
+      stop(&mut window).await;
 
-      let session = browser.read(&profile).await.unwrap();
+      let session = browser.read(&profile, &mut window).await.unwrap();
+      stop(&mut window).await;
       assert!(session.is_signed_in(), "{}", browser.name());
       let agent = session.user_agent().unwrap();
       assert!(agent.starts_with("Mozilla/5.0") && !agent.contains("Headless"));

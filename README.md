@@ -67,7 +67,10 @@ One TLS feature is necessary.
 A session is the set of cookies of a YouTube Music web page that is signed in.
 
 - Desktop: the feature `browser-login` opens Firefox or a Chromium browser with an empty profile of its own. The user signs in there. The crate takes the cookies of that profile and removes the profile. It does not read the normal profile of the user.
+  End each sign-in with `finish` or `cancel`, because the profile can hold a live Google login. After a crash, `remove_leftover_profile` removes it.
 - Mobile: open music.youtube.com in a web view and give its cookies to `Session::from_cookies`.
+
+Do not use the desktop sign-in on a computer that you share with people whom you do not trust. For some seconds the crate reads the cookies through a control port on 127.0.0.1. The port has no password, so a program of another local account can read them too.
 
 A stored session gives access to the account. Keep it in the key store of the system or in a file that only the user can read. The server replaces some cookies from time to time, so store the session again when `YtMusic::session_changes` tells you to.
 
