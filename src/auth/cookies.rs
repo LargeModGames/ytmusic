@@ -75,7 +75,8 @@ impl Cookie {
       match key.to_ascii_lowercase().as_str() {
         "domain" => cookie.domain = format!(".{}", value.trim_start_matches('.')),
         "path" => cookie.path = value.to_owned(),
-        // Only a removal is of interest here. The exact expiry stays with the server.
+        // Only a removal is of interest here, and its date is many years ago. The exact
+        // expiry stays with the server.
         "max-age" if value.trim().parse::<i64>().is_ok_and(|age| age <= 0) => {
           cookie.expires = Some(0);
         }
