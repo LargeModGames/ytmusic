@@ -240,10 +240,20 @@ pub(crate) mod tests {
     let rotated = "SID=new; Domain=.youtube.com; Path=/; Secure";
     assert!(session.merge_set_cookies([rotated].into_iter()));
     assert!(!session.merge_set_cookies([rotated].into_iter()));
-    let removal = "SAPISID=EXPIRED; Domain=.youtube.com; Path=/; Max-Age=0";
-    let foreign = "SID=other; Domain=.google.com; Path=/";
-    assert!(!session.merge_set_cookies([removal, foreign].into_iter()));
-    assert_eq!(session.value("SID"), Some("new"));
+    for ignored in [
+      "SAPISID=EXPIRED; Domain=.youtube.com; Path=/; Max-Age=0",
+      "SAPISID=EXPIRED; Domain=.youtube.com; Path=/; Expires=Mon, 01-Jan-1990 00:00:00 GMT",
+      "SAPISID=x; Domain=.youtube.com; Path=/; Expires=Mon, 01 Jan 1990 00:00:00 GMT",
+      "SID=other; Domain=.google.com; Path=/",
+    ] {
+      assert!(
+        !session.merge_set_cookies([ignored].into_iter()),
+        "{ignored}"
+      );
+    }
+    let later = "SID=new-2; Domain=.youtube.com; Path=/; Expires=Fri, 01-Jan-2100 00:00:00 GMT";
+    assert!(session.merge_set_cookies([later].into_iter()));
+    assert_eq!(session.value("SID"), Some("new-2"));
     assert_eq!(session.value("SAPISID"), Some("api-secret"));
   }
 }

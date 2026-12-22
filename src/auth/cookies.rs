@@ -1,4 +1,5 @@
 use std::fmt;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -78,7 +79,7 @@ impl Cookie {
         "max-age" if value.trim().parse::<i64>().is_ok_and(|age| age <= 0) => {
           cookie.expires = Some(0);
         }
-        "expires" if value.contains(" 1970 ") || value.contains("-1970 ") => {
+        "expires" if year_of(value).is_some_and(|year| year < this_year()) => {
           cookie.expires = Some(0);
         }
         _ => {}
@@ -88,7 +89,7 @@ impl Cookie {
   }
 
   pub(super) fn is_removal(&self) -> bool {
-    self.expires == Some(0) || self.value.is_empty()
+    self.expires == Some(0) || self.value.is_empty() || self.value == "EXPIRED"
   }
 
   /// True for a cookie that a browser sends to music.youtube.com.
@@ -103,6 +104,18 @@ impl Cookie {
   pub(super) fn same_slot(&self, other: &Self) -> bool {
     self.name == other.name
   }
+}
+
+/// The year of "Mon, 01-Jan-1990 00:00:00 GMT", also with spaces in the date.
+fn year_of(date: &str) -> Option<u64> {
+  let mut parts = date.split([' ', '-']);
+  parts.find_map(|part| part.parse().ok().filter(|_| part.len() == 4))
+}
+
+fn this_year() -> u64 {
+  let now = SystemTime::now().duration_since(UNIX_EPOCH);
+  // One day back: a cookie that ends today must not look like one of an earlier year.
+  1970 + now.unwrap_or_default().as_secs().saturating_sub(86_400) / 31_556_952
 }
 
 fn is_header_safe(text: &str) -> bool {
