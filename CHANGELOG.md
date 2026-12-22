@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [v0.1.1] 2026-12-22
+
+### Fixed
+
+- **Podcast episodes** now appear in listening history with their removal tokens. Episode browse links open as playable items, and unavailable episodes stay marked unavailable. Filtered searches skip unrelated kinds of tracks.
+- **Track lookups** keep the order and duplicates you requested even when the server skips or reorders rows.
+
+### Performance
+
+- **Playlist pages download less data.** The first page and its continuations request the fields needed for tracks, availability, ratings and edits, skipping repeated menu artwork and tracking data.
+
 ## [v0.1.0] 2026-12-22
 
 ### Added
@@ -22,4 +33,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Accounts and channels**: the active account, its channels, and play reports for the listening history.
 - **Links**: read and write addresses of music.youtube.com, youtube.com and youtu.be.
 - **A request pace that keeps clients below the known limits**: each client sends its calls slowly and stops for a time after a block. The errors tell a host when to wait and when to ask for a new sign-in.
-
