@@ -1,1 +1,0 @@
-- **Sign-in**: a session from the cookies of a web view, or a desktop sign-in through an installed browser with the feature `browser-login`.

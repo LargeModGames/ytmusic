@@ -1,1 +1,0 @@
-- **Catalog pages**: home with its filters, explore, new releases, charts, moods and genres, albums, artists, channels, playlists and podcast shows.

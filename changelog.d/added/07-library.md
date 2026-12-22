@@ -1,1 +1,0 @@
-- **The library of an account**: playlists, songs, albums, artists, podcasts, uploads and the listening history.
