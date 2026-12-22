@@ -1,5 +1,6 @@
 //! Keeps the request rate low enough for a server that blocks fast clients.
 
+use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -18,22 +19,51 @@ struct Bucket {
   rate: f64,
   tokens: f64,
   counted_at: Instant,
+  /// The numbers of the turns that wait, the oldest one first.
+  waiting: BTreeSet<u64>,
 }
 
 impl Bucket {
-  /// Takes a token, or gives the time until there is one.
-  fn take(&mut self) -> Option<Duration> {
+  /// Takes a token, or gives the time until the next one. A turn leaves one token for each
+  /// older turn. A full bucket serves any turn, because the older ones are not polled then.
+  fn take(&mut self, number: u64) -> Option<Duration> {
     let now = Instant::now();
     let earned = (now - self.counted_at).as_secs_f64() * self.rate;
     self.tokens = (self.tokens + earned).min(self.burst);
     self.counted_at = now;
-    if self.tokens >= 1.0 {
+    let older = self.waiting.range(..number).count() as f64;
+    if self.tokens >= (older + 1.0).min(self.burst) {
       self.tokens -= 1.0;
       return None;
     }
-    let missing = Duration::from_secs_f64((1.0 - self.tokens) / self.rate);
+    let missing = Duration::from_secs_f64((self.tokens.floor() + 1.0 - self.tokens) / self.rate);
     Some(missing.max(SHORTEST_WAIT))
   }
+}
+
+/// A place in the queue of the bucket. A drop gives it up.
+struct Turn<'a> {
+  bucket: &'a Mutex<Bucket>,
+  number: u64,
+}
+
+impl<'a> Turn<'a> {
+  fn new(bucket: &'a Mutex<Bucket>) -> Self {
+    let waiting = &mut lock(bucket).waiting;
+    let number = waiting.last().map_or(0, |last| last + 1);
+    waiting.insert(number);
+    Self { bucket, number }
+  }
+}
+
+impl Drop for Turn<'_> {
+  fn drop(&mut self) {
+    lock(self.bucket).waiting.remove(&self.number);
+  }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+  mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[derive(Debug)]
@@ -61,8 +91,7 @@ pub(crate) enum Side {
 /// A token bucket for both sides, with a cool-down for each side after a rate limit answer.
 #[derive(Debug)]
 pub(crate) struct Pace {
-  /// The first turn in the queue holds the lock while it waits. The others keep their order.
-  bucket: tokio::sync::Mutex<Bucket>,
+  bucket: Mutex<Bucket>,
   blocks: [Mutex<Block>; 2],
 }
 
@@ -70,20 +99,19 @@ impl Pace {
   /// `burst` requests can start at once after a quiet time, then `rate` requests each second.
   pub(crate) fn new(burst: f64, rate: f64) -> Self {
     Self {
-      bucket: tokio::sync::Mutex::new(Bucket {
+      bucket: Mutex::new(Bucket {
         burst,
         rate,
         tokens: burst,
         counted_at: Instant::now(),
+        waiting: BTreeSet::new(),
       }),
       blocks: Default::default(),
     }
   }
 
   fn block(&self, side: Side) -> MutexGuard<'_, Block> {
-    self.blocks[side as usize]
-      .lock()
-      .unwrap_or_else(PoisonError::into_inner)
+    lock(&self.blocks[side as usize])
   }
 
   fn check_block(&self, side: Side) -> Result<()> {
@@ -100,13 +128,14 @@ impl Pace {
   /// while it waits takes no slot.
   pub(crate) async fn wait_turn(&self, side: Side) -> Result<()> {
     self.check_block(side)?;
-    let mut bucket = self.bucket.lock().await;
+    let turn = Turn::new(&self.bucket);
     loop {
       self.check_block(side)?;
-      let Some(wait) = bucket.take() else {
-        return Ok(());
-      };
-      tokio::time::sleep(wait).await;
+      let wait = lock(&self.bucket).take(turn.number);
+      match wait {
+        Some(wait) => tokio::time::sleep(wait).await,
+        None => return Ok(()),
+      }
     }
   }
 
@@ -135,7 +164,9 @@ impl Pace {
 
 #[cfg(test)]
 mod tests {
+  use std::future::{Future, poll_fn};
   use std::sync::Arc;
+  use std::task::Poll;
 
   use super::*;
 
@@ -185,6 +216,41 @@ mod tests {
   }
 
   #[tokio::test(start_paused = true)]
+  async fn a_turn_moves_up_when_the_one_before_it_is_dropped() {
+    let pace = Pace::new(2.0, 1.0);
+    for _ in 0..2 {
+      pace.wait_turn(Side::Guest).await.unwrap();
+    }
+    let start = Instant::now();
+    let dropped = tokio::time::timeout(Duration::from_millis(1), pace.wait_turn(Side::Guest));
+    let (dropped, turn) = tokio::join!(dropped, pace.wait_turn(Side::Guest));
+    assert!(dropped.is_err() && turn.is_ok());
+    assert!(start.elapsed() < Duration::from_millis(1010));
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn turns_that_nobody_polls_do_not_stop_the_others() {
+    for (unpolled, slots) in [(1, 2), (20, 12)] {
+      let pace = Pace::new(12.0, 3.0);
+      for _ in 0..12 {
+        pace.wait_turn(Side::Guest).await.unwrap();
+      }
+      let start = Instant::now();
+      let mut turns: Vec<_> = (0..unpolled)
+        .map(|_| Box::pin(pace.wait_turn(Side::Guest)))
+        .collect();
+      for turn in &mut turns {
+        assert!(poll_fn(|cx| Poll::Ready(turn.as_mut().poll(cx).is_pending())).await);
+      }
+      let turn = pace.wait_turn(Side::Account);
+      let result = tokio::time::timeout(Duration::from_secs(60), turn).await;
+      result.expect("the turn ends").unwrap();
+      let slot = Duration::from_secs(1) * slots / 3;
+      assert!(start.elapsed() >= slot && start.elapsed() < slot + Duration::from_millis(20));
+    }
+  }
+
+  #[tokio::test(start_paused = true)]
   async fn a_block_that_starts_during_a_wait_stops_the_turn() {
     let pace = Pace::new(1.0, 1.0);
     pace.wait_turn(Side::Guest).await.unwrap();
@@ -229,8 +295,9 @@ mod tests {
       rate: 3.0,
       tokens: 1.0 - f64::EPSILON,
       counted_at: Instant::now(),
+      waiting: BTreeSet::new(),
     };
-    assert_eq!(bucket.take(), Some(SHORTEST_WAIT));
+    assert_eq!(bucket.take(0), Some(SHORTEST_WAIT));
   }
 
   #[tokio::test(start_paused = true)]
