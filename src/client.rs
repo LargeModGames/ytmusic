@@ -182,8 +182,8 @@ impl YtMusic {
     self.inner.changes.send_modify(|revision| *revision += 1);
   }
 
-  /// Wakes up when the session must be stored again, for example after the server
-  /// rotated a cookie.
+  /// Wakes up when [`YtMusic::session`] or [`YtMusic::visitor_id`] must be stored again, for
+  /// example after the server rotated a cookie or named a new guest.
   pub fn session_changes(&self) -> watch::Receiver<u64> {
     self.inner.changes.subscribe()
   }
@@ -250,11 +250,16 @@ impl Inner {
   }
 
   pub(crate) fn learn_visitor_id(&self, answer: &Value) {
-    if let Some(id) = answer.str_at("responseContext.visitorData") {
+    let Some(id) = answer.str_at("responseContext.visitorData") else {
+      return;
+    };
+    {
       let mut visitor = self.visitor.lock().unwrap_or_else(PoisonError::into_inner);
-      if visitor.is_none() {
-        *visitor = Some(id.to_owned());
+      if visitor.is_some() {
+        return;
       }
+      *visitor = Some(id.to_owned());
     }
+    self.changes.send_modify(|revision| *revision += 1);
   }
 }

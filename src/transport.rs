@@ -335,6 +335,19 @@ mod tests {
     assert_eq!(requests[1].json().str_at("browseId"), Some("X"));
   }
 
+  #[tokio::test]
+  async fn the_first_visitor_id_wakes_the_host() {
+    let answer = json!({ "responseContext": { "visitorData": "visitor-1" } });
+    let mock = Mock::with(move |_| Reply::json(&answer)).await;
+    let client = mock.guest();
+    let mut changes = client.session_changes();
+    client.send(read()).await.unwrap();
+    assert!(changes.has_changed().unwrap());
+    changes.mark_unchanged();
+    client.send(read()).await.unwrap();
+    assert!(!changes.has_changed().unwrap());
+  }
+
   /// A server that gives each request without a visitor id a new one.
   async fn visitors() -> Mock {
     let count = AtomicUsize::new(0);
