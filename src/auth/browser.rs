@@ -261,18 +261,18 @@ impl SignIn {
   /// Closes the browser when it is still open and takes the session. The profile is
   /// removed, also after an error.
   pub async fn finish(mut self) -> Result<Session> {
-    stop(&mut self.window).await;
+    stop(&mut self.window, false).await;
     let session = self.browser.read(&self.profile, &mut self.window).await;
-    stop(&mut self.window).await;
+    stop(&mut self.window, false).await;
     let removed = remove_profile(&self.profile).await;
     let session = session?;
     removed?;
     Ok(session)
   }
 
-  /// Closes the browser and removes the profile.
+  /// Closes the browser by force and removes the profile.
   pub async fn cancel(mut self) -> Result<()> {
-    stop(&mut self.window).await;
+    stop(&mut self.window, true).await;
     remove_profile(&self.profile).await
   }
 }
@@ -356,9 +356,10 @@ fn read_cookie(cookie: &Value) -> Option<Cookie> {
 }
 
 /// Asks the browser to close, so that it saves its cookies, and stops it after a limit.
-async fn stop(process: &mut Child) {
+/// Nothing is saved `by_force`.
+async fn stop(process: &mut Child, by_force: bool) {
   if let (Ok(None), Some(id)) = (process.try_wait(), process.id()) {
-    let _ = Command::from(close_request(id, false)).status().await;
+    let _ = Command::from(close_request(id, by_force)).status().await;
   }
   if timeout(CLOSE_LIMIT, process.wait()).await.is_err() {
     let _ = process.kill().await;
@@ -679,10 +680,10 @@ mod tests {
         Family::Chromium => "Browser.close",
       };
       let _ = control.call(close, json!({})).await;
-      stop(&mut window).await;
+      stop(&mut window, false).await;
 
       let session = browser.read(&profile, &mut window).await.unwrap();
-      stop(&mut window).await;
+      stop(&mut window, false).await;
       assert!(session.is_signed_in(), "{}", browser.name());
       let agent = session.user_agent().unwrap();
       assert!(agent.starts_with("Mozilla/5.0") && !agent.contains("Headless"));
