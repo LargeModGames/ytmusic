@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 use crate::client::YtMusic;
 use crate::clients::{ClientInfo, WEB_REMIX};
 use crate::json::Nav;
+use crate::pace::Side;
 use crate::{Error, Result};
 
 pub(crate) const MUSIC_ORIGIN: &str = "https://music.youtube.com";
@@ -96,7 +97,12 @@ impl YtMusic {
     let mut wait = FIRST_BACKOFF;
     for attempt in 1.. {
       let turn = self.inner.visitor_turn().await;
-      self.inner.pace.wait_turn().await?;
+      let side = if call.access != Access::Anonymous && self.is_signed_in() {
+        Side::Account
+      } else {
+        Side::Guest
+      };
+      self.inner.pace.wait_turn(side).await?;
       let result = self.send_once(&call).await;
       let error = match result {
         Ok(answer) => return Ok(answer),
@@ -105,7 +111,7 @@ impl YtMusic {
       let unsent = matches!(&error, Error::Network(e) if e.is_connect());
       let again = match &error {
         Error::RateLimited { retry_after } => {
-          self.inner.pace.cool_down(*retry_after);
+          self.inner.pace.cool_down(side, *retry_after);
           false
         }
         _ if call.write => unsent,
@@ -504,6 +510,41 @@ mod tests {
       assert!(matches!(blocked, Err(Error::RateLimited { .. })));
     }
     assert_eq!(mock.requests().len(), 3);
+  }
+
+  #[tokio::test]
+  async fn a_refused_guest_does_not_stop_the_account() {
+    let mock = Mock::with(|request| match request.header("authorization") {
+      Some(_) => Reply::json(&json!({})),
+      None => Reply::new(403, "{}"),
+    })
+    .await;
+    let account = mock.signed_in();
+    let refused = account.guest().send(read()).await;
+    assert!(matches!(refused, Err(Error::RateLimited { .. })));
+    account.send(read()).await.unwrap();
+    // The next guest side and a call of the account client without the session are the same guest.
+    let app = read().by_client(&crate::clients::ANDROID_MUSIC);
+    for blocked in [account.guest().send(read()).await, account.send(app).await] {
+      assert!(matches!(blocked, Err(Error::RateLimited { .. })));
+    }
+    assert_eq!(mock.requests().len(), 2);
+  }
+
+  #[tokio::test]
+  async fn a_refused_account_does_not_stop_the_guest() {
+    let mock = Mock::with(|request| match request.header("authorization") {
+      Some(_) => Reply::new(429, ""),
+      None => Reply::json(&json!({})),
+    })
+    .await;
+    let account = mock.signed_in();
+    for _ in 0..2 {
+      let refused = account.send(read()).await;
+      assert!(matches!(refused, Err(Error::RateLimited { .. })));
+    }
+    account.guest().send(read()).await.unwrap();
+    assert_eq!(mock.requests().len(), 2);
   }
 
   #[tokio::test]

@@ -30,7 +30,7 @@ pub(crate) struct Inner {
   pub(crate) region: Option<String>,
   /// The pace of the catalog and account calls.
   pub(crate) pace: Arc<Pace>,
-  /// The pace of the stream lookups, with a cool-down of its own.
+  /// The pace of the stream lookups. They never send the session, so each one is a guest call.
   pub(crate) player_pace: Arc<Pace>,
   pub(crate) avoided: Avoided,
   visitor: Mutex<Option<String>>,
@@ -139,6 +139,9 @@ impl YtMusic {
 
   /// The same client without its account, for example for a search that must not go into the
   /// history of the account. It starts with the same visitor id and shares the request pace.
+  /// A block is not shared: a refusal of the guest does not stop the calls of the account, and a
+  /// refusal of the account does not stop the guest. Stream lookups never send the session, so
+  /// both clients share the block of the lookups.
   pub fn guest(&self) -> Self {
     let inner = &self.inner;
     Self {

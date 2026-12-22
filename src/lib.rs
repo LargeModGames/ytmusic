@@ -102,7 +102,8 @@
 //! The server blocks a client that is too fast, so each [`YtMusic`] has a request pace. A call
 //! above the pace waits. Catalog and account calls can start 12 at once, and then three each
 //! second. Stream lookups can start 30 at once, and then one each 12.5 seconds. After a block,
-//! the calls give [`Error::RateLimited`] at once until the block ends.
+//! the calls give [`Error::RateLimited`] at once until the block ends. Calls with an account,
+//! calls without one and stream lookups have a block of their own.
 //!
 //! # Playback
 //!

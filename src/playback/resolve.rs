@@ -12,6 +12,7 @@ use tokio::time::Instant;
 use crate::clients::{ClientInfo, IOS_PRODUCER, VISIONOS};
 use crate::ids::VideoId;
 use crate::json::Nav;
+use crate::pace::Side;
 use crate::{Error, Result, YtMusic};
 
 /// The clients that get plain addresses, best one first.
@@ -203,7 +204,7 @@ impl YtMusic {
       .iter()
       .all(|error| matches!(error, Error::RateLimited { .. }))
     {
-      self.inner.player_pace.cool_down(None);
+      self.inner.player_pace.cool_down(Side::Guest, None);
     }
     // An error about the track or a limit tells the user more than a failed call.
     let error = errors
@@ -246,7 +247,7 @@ impl YtMusic {
     let inner = &self.inner;
     inner
       .player_pace
-      .wait_turn()
+      .wait_turn(Side::Guest)
       .await
       .map_err(Refusal::Final)?;
 
@@ -302,7 +303,7 @@ impl YtMusic {
         .get(RETRY_AFTER)
         .and_then(|value| value.to_str().ok()?.trim().parse().ok())
         .map(Duration::from_secs);
-      inner.player_pace.cool_down(retry_after);
+      inner.player_pace.cool_down(Side::Guest, retry_after);
       return Err(Refusal::Final(Error::RateLimited { retry_after }));
     }
     if status.is_redirection() || status.as_u16() == 403 {
@@ -792,7 +793,12 @@ pub(super) mod tests {
     let error = reason(client.playback(&id()).await);
     assert_eq!(error, "it is not available");
     // One refused track does not pause the next lookup.
-    client.inner.player_pace.wait_turn().await.unwrap();
+    client
+      .inner
+      .player_pace
+      .wait_turn(Side::Guest)
+      .await
+      .unwrap();
   }
 
   #[tokio::test]
@@ -895,10 +901,20 @@ pub(super) mod tests {
     let client = YtMusic::new().unwrap();
     let start = Instant::now();
     for _ in 0..30 {
-      client.inner.player_pace.wait_turn().await.unwrap();
+      client
+        .inner
+        .player_pace
+        .wait_turn(Side::Guest)
+        .await
+        .unwrap();
     }
     assert_eq!(start.elapsed(), Duration::ZERO);
-    client.inner.player_pace.wait_turn().await.unwrap();
+    client
+      .inner
+      .player_pace
+      .wait_turn(Side::Guest)
+      .await
+      .unwrap();
     assert!(start.elapsed() >= Duration::from_secs(12));
   }
 

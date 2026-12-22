@@ -16,7 +16,8 @@ pub enum Error {
   #[error("YouTube Music did not answer in time")]
   Timeout,
   /// The server blocks this client for a time. Until then, each call gives this error at
-  /// once and sends nothing. Catalog calls and stream lookups have a block of their own.
+  /// once and sends nothing. Calls with an account, calls without one and stream lookups have
+  /// a block of their own.
   #[error("YouTube Music rate limited this client (HTTP 429 Too Many Requests)")]
   RateLimited {
     /// The time until the next call can go out. `None` when the server did not tell it:

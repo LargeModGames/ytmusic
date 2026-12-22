@@ -42,12 +42,28 @@ struct Block {
   next_cool_down: Duration,
 }
 
-/// A token bucket with a cool-down after a rate limit answer.
+impl Default for Block {
+  fn default() -> Self {
+    Self {
+      until: None,
+      next_cool_down: FIRST_COOL_DOWN,
+    }
+  }
+}
+
+/// Who sends a call. The server can refuse one side and still serve the other.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Side {
+  Guest,
+  Account,
+}
+
+/// A token bucket for both sides, with a cool-down for each side after a rate limit answer.
 #[derive(Debug)]
 pub(crate) struct Pace {
   /// The first turn in the queue holds the lock while it waits. The others keep their order.
   bucket: tokio::sync::Mutex<Bucket>,
-  block: Mutex<Block>,
+  blocks: [Mutex<Block>; 2],
 }
 
 impl Pace {
@@ -60,20 +76,19 @@ impl Pace {
         tokens: burst,
         counted_at: Instant::now(),
       }),
-      block: Mutex::new(Block {
-        until: None,
-        next_cool_down: FIRST_COOL_DOWN,
-      }),
+      blocks: Default::default(),
     }
   }
 
-  fn block(&self) -> MutexGuard<'_, Block> {
-    self.block.lock().unwrap_or_else(PoisonError::into_inner)
+  fn block(&self, side: Side) -> MutexGuard<'_, Block> {
+    self.blocks[side as usize]
+      .lock()
+      .unwrap_or_else(PoisonError::into_inner)
   }
 
-  fn check_block(&self) -> Result<()> {
+  fn check_block(&self, side: Side) -> Result<()> {
     let now = Instant::now();
-    match self.block().until {
+    match self.block(side).until {
       Some(until) if now < until => Err(Error::RateLimited {
         retry_after: Some(until - now),
       }),
@@ -81,13 +96,13 @@ impl Pace {
     }
   }
 
-  /// Waits for a free slot. It fails at once during a cool-down. A turn that is
-  /// dropped while it waits takes no slot.
-  pub(crate) async fn wait_turn(&self) -> Result<()> {
-    self.check_block()?;
+  /// Waits for a free slot. It fails at once during a cool-down. A turn that is dropped
+  /// while it waits takes no slot.
+  pub(crate) async fn wait_turn(&self, side: Side) -> Result<()> {
+    self.check_block(side)?;
     let mut bucket = self.bucket.lock().await;
     loop {
-      self.check_block()?;
+      self.check_block(side)?;
       let Some(wait) = bucket.take() else {
         return Ok(());
       };
@@ -95,10 +110,10 @@ impl Pace {
     }
   }
 
-  /// Blocks new requests for the time that the server names, or for a growing time. While a
-  /// block runs, only a named time can move its end, and only to a later time.
-  pub(crate) fn cool_down(&self, named: Option<Duration>) {
-    let mut block = self.block();
+  /// Blocks new requests of one side for the time that the server names, or for a growing
+  /// time. While a block runs, only a named time can move its end, and only to a later time.
+  pub(crate) fn cool_down(&self, side: Side, named: Option<Duration>) {
+    let mut block = self.block(side);
     let now = Instant::now();
     if let Some(end) = block.until.filter(|end| now < *end) {
       if let Some(named) = named {
@@ -129,11 +144,11 @@ mod tests {
     let pace = Pace::new(12.0, 4.0);
     let start = Instant::now();
     for _ in 0..12 {
-      pace.wait_turn().await.unwrap();
+      pace.wait_turn(Side::Guest).await.unwrap();
     }
     assert_eq!(start.elapsed(), Duration::ZERO);
     for _ in 0..4 {
-      pace.wait_turn().await.unwrap();
+      pace.wait_turn(Side::Guest).await.unwrap();
     }
     assert!(start.elapsed() >= Duration::from_millis(990));
   }
@@ -141,30 +156,30 @@ mod tests {
   #[tokio::test(start_paused = true)]
   async fn a_rate_limit_blocks_and_each_next_block_is_longer() {
     let pace = Pace::new(12.0, 4.0);
-    pace.cool_down(None);
+    pace.cool_down(Side::Guest, None);
     assert!(matches!(
-      pace.wait_turn().await,
+      pace.wait_turn(Side::Guest).await,
       Err(Error::RateLimited { retry_after: Some(t) }) if t == FIRST_COOL_DOWN
     ));
     tokio::time::advance(FIRST_COOL_DOWN).await;
-    pace.wait_turn().await.unwrap();
-    pace.cool_down(None);
+    pace.wait_turn(Side::Guest).await.unwrap();
+    pace.cool_down(Side::Guest, None);
     tokio::time::advance(FIRST_COOL_DOWN).await;
-    assert!(pace.wait_turn().await.is_err());
+    assert!(pace.wait_turn(Side::Guest).await.is_err());
   }
 
   #[tokio::test(start_paused = true)]
   async fn a_dropped_turn_takes_no_slot() {
     let pace = Pace::new(30.0, 0.075);
     for _ in 0..30 {
-      pace.wait_turn().await.unwrap();
+      pace.wait_turn(Side::Guest).await.unwrap();
     }
     let start = Instant::now();
     for _ in 0..10 {
-      let turn = tokio::time::timeout(Duration::from_millis(1), pace.wait_turn());
+      let turn = tokio::time::timeout(Duration::from_millis(1), pace.wait_turn(Side::Guest));
       assert!(turn.await.is_err());
     }
-    pace.wait_turn().await.unwrap();
+    pace.wait_turn(Side::Guest).await.unwrap();
     let slot = Duration::from_millis(13_333);
     assert!(start.elapsed() >= slot && start.elapsed() < slot + Duration::from_millis(10));
   }
@@ -172,26 +187,27 @@ mod tests {
   #[tokio::test(start_paused = true)]
   async fn a_block_that_starts_during_a_wait_stops_the_turn() {
     let pace = Pace::new(1.0, 1.0);
-    pace.wait_turn().await.unwrap();
-    let (turn, ()) = tokio::join!(pace.wait_turn(), async {
+    pace.wait_turn(Side::Guest).await.unwrap();
+    let (turn, ()) = tokio::join!(pace.wait_turn(Side::Guest), async {
       tokio::time::sleep(Duration::from_millis(1)).await;
-      pace.cool_down(None);
+      pace.cool_down(Side::Guest, None);
     });
     assert!(matches!(turn, Err(Error::RateLimited { .. })));
   }
 
   #[tokio::test(start_paused = true)]
-  async fn waiting_turns_start_in_order_and_at_the_rate() {
+  async fn waiting_turns_of_both_sides_start_in_order_and_at_the_rate() {
     let pace = Arc::new(Pace::new(12.0, 3.0));
     for _ in 0..12 {
-      pace.wait_turn().await.unwrap();
+      pace.wait_turn(Side::Guest).await.unwrap();
     }
     let start = Instant::now();
     let mut turns = tokio::task::JoinSet::new();
     for place in 1..=300_u32 {
       let pace = Arc::clone(&pace);
+      let side = [Side::Guest, Side::Account][place as usize % 2];
       turns.spawn(async move {
-        pace.wait_turn().await.unwrap();
+        pace.wait_turn(side).await.unwrap();
         (place, start.elapsed())
       });
     }
@@ -220,17 +236,17 @@ mod tests {
   #[tokio::test(start_paused = true)]
   async fn a_refusal_during_a_block_moves_its_end_only_to_a_later_named_time() {
     let pace = Pace::new(12.0, 4.0);
-    let left = || pace.block().until.unwrap() - Instant::now();
-    pace.cool_down(None);
-    pace.cool_down(None);
-    pace.cool_down(Some(Duration::from_secs(5)));
+    let left = || pace.block(Side::Guest).until.unwrap() - Instant::now();
+    pace.cool_down(Side::Guest, None);
+    pace.cool_down(Side::Guest, None);
+    pace.cool_down(Side::Guest, Some(Duration::from_secs(5)));
     assert_eq!(left(), FIRST_COOL_DOWN);
-    pace.cool_down(Some(Duration::from_secs(90)));
+    pace.cool_down(Side::Guest, Some(Duration::from_secs(90)));
     assert_eq!(left(), Duration::from_secs(90));
-    pace.cool_down(Some(LONGEST_COOL_DOWN * 2));
+    pace.cool_down(Side::Guest, Some(LONGEST_COOL_DOWN * 2));
     assert_eq!(left(), LONGEST_COOL_DOWN);
     tokio::time::advance(LONGEST_COOL_DOWN).await;
-    pace.cool_down(None);
+    pace.cool_down(Side::Guest, None);
     assert_eq!(left(), FIRST_COOL_DOWN * 2);
   }
 }
