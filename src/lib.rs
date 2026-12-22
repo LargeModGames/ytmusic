@@ -82,7 +82,8 @@
 //! ```
 //!
 //! At the next start, read the session, check [`Session::is_supported`](auth::Session::is_supported)
-//! and give it to [`Builder::session`]. For a guest, store [`YtMusic::visitor_id`] in the same way.
+//! and give it to [`Builder::session`]. For a guest, store [`YtMusic::visitor_id`] in the same way:
+//! a new id also wakes `session_changes`.
 //!
 //! # Errors
 //!
@@ -94,14 +95,14 @@
 //! | [`Error::Rejected`] | The server did not apply the change. Read the state again. |
 //! | [`Error::Shape`] | The service changed. Look for a new version of this crate. |
 //!
-//! The client tries a failed read two more times. It sends a change only once, because a
-//! second one can apply it twice. No error text holds an address, a cookie or a token.
+//! The client tries a failed read two more times, and a stream lookup one more time for each
+//! app that it speaks for. It sends a change only once, because a second one can apply it twice. No error text holds an address, a cookie or a token.
 //!
 //! # Rate limits
 //!
 //! The server blocks a client that is too fast, so each [`YtMusic`] has a request pace. A call
 //! above the pace waits. Catalog and account calls can start 12 at once, and then three each
-//! second. Stream lookups can start 30 at once, and then one each 12.5 seconds. After a block,
+//! second. Stream lookups can start 30 at once, and then one each 13.3 seconds. After a block,
 //! the calls give [`Error::RateLimited`] at once until the block ends. Calls with an account,
 //! calls without one and stream lookups have a block of their own.
 //!
