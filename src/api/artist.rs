@@ -239,7 +239,7 @@ impl YtMusic {
       "subscription/unsubscribe"
     };
     let body = json!({ "channelIds": [id] });
-    self.send(Call::write(endpoint, body)).await?;
+    self.change(endpoint, body).await?;
     Ok(())
   }
 }
@@ -530,6 +530,14 @@ mod tests {
     let result = mock.guest().set_subscribed(&id(), true).await;
     assert!(matches!(result, Err(Error::SignInRequired)));
     assert_eq!(mock.requests().len(), 2);
+  }
+
+  #[tokio::test]
+  async fn a_refused_subscription_does_not_ask_for_a_sign_in() {
+    let menu = Reply::json(&fixture("doc_account_menu"));
+    let mock = Mock::start([Reply::new(401, "{}"), menu]).await;
+    let result = mock.signed_in().set_subscribed(&id(), true).await;
+    assert!(matches!(result, Err(Error::Rejected)));
   }
 
   #[tokio::test]
