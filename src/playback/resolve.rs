@@ -28,6 +28,7 @@ const RETRY_WAIT: Duration = Duration::from_millis(500);
 
 /// The codec of an audio file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum AudioCodec {
   /// AAC-LC in fragmented MP4.
   Aac,
@@ -101,6 +102,7 @@ impl VideoFormat {
 
 /// The streams of one track. The addresses work only for this IP address and until `expires_at`.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Playback {
   /// The track of these files.
   pub video_id: VideoId,

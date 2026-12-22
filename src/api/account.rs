@@ -9,6 +9,7 @@ use crate::{Error, Result, YtMusic};
 
 /// The active account.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Account {
   /// The name of the channel.
   pub name: String,
@@ -20,6 +21,7 @@ pub struct Account {
 
 /// One login or channel that the session can act for.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct AccountChoice {
   /// The name and the picture to show for the choice.
   pub account: Account,

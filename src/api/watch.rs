@@ -24,6 +24,7 @@ pub struct WatchTarget {
 
 /// A variant of a radio, for example "Deep cuts".
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct RadioChip {
   /// The name to show.
   pub title: String,
@@ -35,6 +36,7 @@ pub struct RadioChip {
 
 /// The "up next" list.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct WatchQueue {
   /// The first track is the seed when the target names a video.
   pub tracks: Page<Track>,

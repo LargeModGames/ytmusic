@@ -15,6 +15,7 @@ const PODCASTS: &str = "FEmusic_library_non_music_audio_list";
 
 /// The order of a library list.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum SortOrder {
   /// The newest first.
   #[default]

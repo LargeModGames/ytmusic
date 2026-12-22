@@ -16,6 +16,7 @@ fn is_account_list(id: &PlaylistId) -> bool {
 
 /// A playlist with its first page of tracks.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct PlaylistPage {
   /// The title is empty for a podcast show, because its page has no header.
   pub playlist: Playlist,
@@ -43,6 +44,7 @@ pub enum Duplicates {
 
 /// One change of a playlist. A call applies its edits in order.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum PlaylistEdit {
   /// Adds a song. It goes to the end, unless the playlist puts new songs at the top.
   Add {
@@ -75,6 +77,7 @@ pub enum PlaylistEdit {
 
 /// The identity that the server gave to an added entry.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct AddedEntry {
   /// The song that was added.
   pub video: VideoId,

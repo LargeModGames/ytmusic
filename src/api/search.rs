@@ -12,6 +12,7 @@ const LIBRARY_PARAMS: &str = "agIYBA%3D%3D";
 
 /// One kind of search result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum SearchFilter {
   /// Album versions of songs, without videos.
   Songs,
@@ -61,6 +62,7 @@ impl SearchFilter {
 
 /// The result of a search over all kinds.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct SearchOverview {
   /// The best match. `None` when the server does not name one.
   pub top: Option<Item>,
@@ -72,6 +74,7 @@ pub struct SearchOverview {
 
 /// One proposal for an unfinished query.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Suggestion {
   /// A text to search for.
   Query {

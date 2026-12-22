@@ -76,6 +76,7 @@ pub struct AlbumRef {
 
 /// What a track is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum TrackKind {
   /// The album version of a song.
   Song,
@@ -103,6 +104,7 @@ pub enum LikeStatus {
 
 /// The library state of a song, with the tokens that change it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LibraryState {
   /// True when the song is in the library.
   pub in_library: bool,
@@ -114,6 +116,7 @@ pub struct LibraryState {
 
 /// A song, a video, an upload or a podcast episode.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Track {
   /// `None` for a deleted or private entry of a playlist.
   pub video_id: Option<VideoId>,
@@ -152,6 +155,7 @@ pub struct Track {
 
 /// The kind of a release.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum AlbumKind {
   /// An album, or a release of an unknown kind.
   #[default]
@@ -166,6 +170,7 @@ pub enum AlbumKind {
 
 /// A release as a card or a header shows it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Album {
   /// The page of the release.
   pub id: AlbumId,
@@ -187,6 +192,7 @@ pub struct Album {
 
 /// An artist or a user channel as a card or a header shows it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Artist {
   /// The page of the artist.
   pub id: ChannelId,
@@ -200,6 +206,7 @@ pub struct Artist {
 
 /// A playlist as a card or a header shows it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Playlist {
   /// The page of the playlist.
   pub id: PlaylistId,
@@ -217,8 +224,24 @@ pub struct Playlist {
   pub owned: Option<bool>,
 }
 
+impl Playlist {
+  /// A playlist with an id and a title only, for a host that knows no more.
+  pub fn new(id: PlaylistId, title: impl Into<String>) -> Self {
+    Self {
+      id,
+      title: title.into(),
+      author: None,
+      description: None,
+      track_count: None,
+      thumbnails: Vec::new(),
+      owned: None,
+    }
+  }
+}
+
 /// A podcast show.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Podcast {
   /// The list with the episodes.
   pub id: PlaylistId,
@@ -232,6 +255,7 @@ pub struct Podcast {
 
 /// One card or row of a mixed list.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum Item {
   /// A song, a video or an episode.
   Track(Track),
@@ -256,6 +280,7 @@ pub struct BrowseTarget {
 
 /// A titled row of cards.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Shelf {
   /// The title. It is empty for the rest of a long list.
   pub title: String,
@@ -269,6 +294,7 @@ pub struct Shelf {
 
 /// A filter chip or a mood.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Category {
   /// The name to show.
   pub title: String,

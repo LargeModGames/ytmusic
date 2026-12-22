@@ -13,6 +13,7 @@ const MOST_PAGES: usize = 20;
 
 /// The home feed.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Home {
   /// The rows of the feed. Load the next ones with [`YtMusic::home_next`].
   pub shelves: Page<Shelf>,
@@ -22,6 +23,7 @@ pub struct Home {
 
 /// The moods or genres under one title.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct MoodGroup {
   /// The title, for example "Genres".
   pub title: String,
@@ -31,6 +33,7 @@ pub struct MoodGroup {
 
 /// A page of shelves behind a mood or a "more" button.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct BrowsePage {
   /// The title. Some pages have none.
   pub title: Option<String>,
@@ -40,6 +43,7 @@ pub struct BrowsePage {
 
 /// A country with charts of its own.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Country {
   /// The two-letter code. `ZZ` is the global chart.
   pub code: String,
@@ -49,6 +53,7 @@ pub struct Country {
 
 /// The charts of one country.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Charts {
   /// The charts, for example the top songs and the top artists.
   pub shelves: Vec<Shelf>,

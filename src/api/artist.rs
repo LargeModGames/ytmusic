@@ -17,6 +17,7 @@ const SINGLE_PARAMS: &str = "ggMIegYIAh";
 
 /// What a shelf of an artist page holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum ArtistSection {
   /// The most played songs.
   TopSongs,
@@ -44,6 +45,7 @@ pub enum ArtistSection {
 
 /// One shelf of an artist page.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ArtistShelf {
   /// The kind of the cards.
   pub section: ArtistSection,
@@ -53,6 +55,7 @@ pub struct ArtistShelf {
 
 /// The page of an artist or of a user channel.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct ArtistPage {
   /// The name, the picture and the size of the audience.
   pub artist: Artist,

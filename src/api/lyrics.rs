@@ -12,6 +12,7 @@ use crate::{Error, Result, YtMusic};
 
 /// One line of the lyrics.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct LyricLine {
   /// `None` in lyrics without times.
   pub start: Option<Duration>,
@@ -23,6 +24,7 @@ pub struct LyricLine {
 
 /// The lyrics of a song.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Lyrics {
   /// The lines in the order of the song.
   pub lines: Vec<LyricLine>,

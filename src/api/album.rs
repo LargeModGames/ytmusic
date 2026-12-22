@@ -16,6 +16,7 @@ const PAGE_ROWS: usize = 200;
 
 /// An album, single, EP or audiobook with its songs.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct AlbumPage {
   /// The header. Its `playlist_id` saves the album with [`YtMusic::save_playlist`].
   pub album: Album,
