@@ -83,7 +83,7 @@ impl Error {
   pub fn is_transient(&self) -> bool {
     match self {
       Error::Network(_) | Error::Timeout | Error::RateLimited { .. } => true,
-      Error::Http { status, .. } => *status >= 500,
+      Error::Http { status, .. } => *status == 429 || *status >= 500,
       _ => false,
     }
   }
@@ -141,4 +141,19 @@ pub enum UnplayableReason {
   /// The service gave no other reason.
   #[error("it is not available")]
   Unavailable,
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn a_busy_host_is_transient_and_a_refusal_is_not() {
+    let is_transient = |status| {
+      let reason = None;
+      Error::Http { status, reason }.is_transient()
+    };
+    assert!(is_transient(429) && is_transient(503));
+    assert!(!is_transient(403) && !is_transient(404));
+  }
 }
