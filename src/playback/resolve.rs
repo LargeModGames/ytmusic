@@ -169,7 +169,7 @@ impl YtMusic {
   /// Asks for the streams of a track. The call never sends the session.
   ///
   /// The server permits a guest approximately 300 lookups an hour. The client therefore
-  /// starts 30 lookups at once at most, and then one each 12.5 seconds. Do not look up the
+  /// starts 30 lookups at once at most, and then one each 13.3 seconds. Do not look up the
   /// tracks of a whole list in advance.
   pub async fn playback(&self, id: &VideoId) -> Result<Playback> {
     self.resolve(id, |format| format.itag == MAIN_ITAG).await
@@ -297,6 +297,9 @@ impl YtMusic {
       .await
       .map_err(failed)?;
     let status = response.status();
+    if !status.is_success() {
+      log::debug!("the lookup of {} got HTTP {status}", client.name);
+    }
     if status.as_u16() == 429 {
       let retry_after = response
         .headers()

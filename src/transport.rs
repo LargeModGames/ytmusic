@@ -232,6 +232,9 @@ impl YtMusic {
         s.merge_set_cookies(rotated.iter().map(String::as_str))
       });
     }
+    if !status.is_success() {
+      log::debug!("{} got HTTP {status}", call.endpoint);
+    }
     if status.is_redirection() {
       let target = response
         .headers()
