@@ -1,1 +1,0 @@
-- **A request pace that keeps clients below the known limits**: each client sends its calls slowly and stops for a time after a block. The errors tell a host when to wait and when to ask for a new sign-in.

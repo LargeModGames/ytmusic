@@ -1,1 +1,0 @@
-- **Links**: read and write addresses of music.youtube.com, youtube.com and youtu.be.

@@ -1,1 +1,0 @@
-- **Lyrics**: the text of a song, with times when the service has them.
