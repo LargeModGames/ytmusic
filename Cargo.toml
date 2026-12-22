@@ -6,12 +6,13 @@ authors = ["LargeModGames <LargeModGames@gmail.com>"]
 edition = "2024"
 rust-version = "1.95"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/LargeModGames/ytmusic"
 documentation = "https://docs.rs/ytmusic"
 readme = "README.md"
 keywords = ["youtube-music", "youtube", "music", "api", "innertube"]
 categories = ["api-bindings", "multimedia::audio"]
 # The fixtures stay, because the tests read them.
-exclude = [".*", "/rustfmt.toml", "/tests/fixtures/README.md", "/tests/fixtures/scrub.mjs"]
+exclude = [".*", "/changelog.d", "/how_to_release.md", "/rustfmt.toml", "/tests/fixtures/README.md", "/tests/fixtures/scrub.mjs", "/tools"]
 
 [features]
 default = ["rustls-tls"]
