@@ -1,0 +1,1 @@
+- **Audio streams without an account**: the open audio and video files of a track, and a reader for byte ranges that gets a new address when the old one stops.

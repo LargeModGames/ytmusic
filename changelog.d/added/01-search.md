@@ -1,0 +1,1 @@
+- **Search**: songs, videos, albums, artists, playlists, podcasts, episodes and profiles, all kinds together, or only the library of the account. Suggestions for a text are there too.

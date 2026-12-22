@@ -1,0 +1,1 @@
+- **Accounts and channels**: the active account, its channels, and play reports for the listening history.

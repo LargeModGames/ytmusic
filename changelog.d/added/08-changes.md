@@ -1,0 +1,1 @@
+- **Changes to the library**: like songs, save playlists and albums, subscribe to artists, edit playlists, and remove history rows and uploads.
