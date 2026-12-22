@@ -63,6 +63,7 @@ impl Link {
         },
         ["shorts", id] => track(id),
         ["playlist"] => list().map(Link::Playlist),
+        ["browse", id] if id.starts_with("MPED") => track(id.strip_prefix("MPED")?),
         ["browse", id] => browse_link(id),
         ["channel", id, ..] => ChannelId::new(id).ok().map(Link::Artist),
         // The site uses this path for an episode, and a video id has 11 characters.
@@ -132,6 +133,7 @@ mod tests {
       "https://youtu.be/video-00001",
       "https://www.youtube.com/shorts/video-00001?feature=share",
       "music.youtube.com/podcast/video-00001",
+      "music.youtube.com/browse/MPEDvideo-00001?si=abc",
     ] {
       assert_eq!(Link::parse(text), track("video-00001", None), "{text}");
     }

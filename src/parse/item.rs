@@ -182,12 +182,10 @@ pub(crate) fn responsive_track(row: &Value) -> Option<Track> {
         .find_map(|action| action.str_at("setVideoId"))
     })
     .and_then(|id| SetVideoId::new(id).ok());
-  let greyed = row.str_at("musicItemRendererDisplayPolicy")
-    == Some("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT");
   let facts = row_details(row);
   let kind = track_kind(watch);
   Some(Track {
-    available: video_id.is_some() && !greyed,
+    available: video_id.is_some() && !greyed_out(row),
     // An upload has no credits, and its own id is the only one that plays.
     video_id: match kind {
       TrackKind::Video | TrackKind::Unknown if row.at("index").is_some() => {
@@ -309,7 +307,7 @@ fn card(
       thumbnails,
       kind: TrackKind::Episode,
       explicit,
-      available: true,
+      available: !greyed_out(row),
       ..Track::default()
     })),
     _ => None,
@@ -398,8 +396,13 @@ fn lockup(view: &Value) -> Option<Item> {
   }))
 }
 
+fn greyed_out(row: &Value) -> bool {
+  row.str_at("musicItemRendererDisplayPolicy")
+    == Some("MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT")
+}
+
 /// Parses a podcast episode row.
-fn episode(row: &Value) -> Option<Track> {
+pub(crate) fn episode(row: &Value) -> Option<Track> {
   let length = row.list_at("playbackProgress.musicPlaybackProgressRenderer.durationText.runs");
   Some(Track {
     video_id: Some(VideoId::new(row.str_at("onTap.watchEndpoint.videoId")?).ok()?),
@@ -411,7 +414,8 @@ fn episode(row: &Value) -> Option<Track> {
       .find_map(|run| super::clock(run.str_at("text")?)),
     thumbnails: row.at("thumbnail").map(thumbnails).unwrap_or_default(),
     kind: TrackKind::Episode,
-    available: true,
+    available: !greyed_out(row),
+    history_token: history_token(row),
     plays: details(row.list_at("subtitle.runs"))
       .statistics
       .into_iter()
@@ -678,6 +682,18 @@ mod tests {
     assert_eq!(track.duration, Some(std::time::Duration::from_secs(9720)));
     assert_eq!(track.plays.as_deref(), Some("18 views"));
     assert!(track.artists.is_empty());
+  }
+
+  #[test]
+  fn a_greyed_out_episode_keeps_its_id_but_is_not_playable() {
+    let rows = items(&[json!({ "musicMultiRowListItemRenderer": {
+      "title": { "runs": [{ "text": "Part one" }] },
+      "musicItemRendererDisplayPolicy": "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT",
+      "onTap": { "watchEndpoint": { "videoId": "video-00001" } }
+    } })]);
+    assert!(
+      matches!(&rows[..], [Item::Track(track)] if track.video_id.is_some() && !track.available)
+    );
   }
 
   #[test]

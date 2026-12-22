@@ -1,0 +1,1 @@
+- **Podcast episodes** now appear in listening history with their removal tokens. Episode browse links open as playable items, and unavailable episodes stay marked unavailable. Filtered searches skip unrelated kinds of tracks.

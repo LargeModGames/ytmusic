@@ -35,6 +35,7 @@ pub(crate) struct Call<'a> {
   body: Value,
   access: Access,
   client: &'static ClientInfo,
+  fields: Option<String>,
   /// A write is sent once: a second try can apply the change twice.
   write: bool,
 }
@@ -47,6 +48,7 @@ impl<'a> Call<'a> {
       body,
       access: Access::Optional,
       client: &WEB_REMIX,
+      fields: None,
       write: false,
     }
   }
@@ -65,6 +67,12 @@ impl<'a> Call<'a> {
       write: true,
       ..Self::account(endpoint, body)
     }
+  }
+
+  /// Ask the server for only the parts of a large response the parser uses.
+  pub(crate) fn fields(mut self, fields: String) -> Self {
+    self.fields = Some(fields);
+    self
   }
 
   /// Sends the call as another client and without the session.
@@ -212,9 +220,11 @@ impl YtMusic {
       "{}/youtubei/v1/{}?prettyPrint=false",
       inner.base_url, call.endpoint
     );
-    let response = inner
-      .http
-      .post(url)
+    let mut request = inner.http.post(url);
+    if let Some(fields) = &call.fields {
+      request = request.query(&[("fields", fields)]);
+    }
+    let response = request
       .headers(headers)
       .body(body.to_string())
       .send()

@@ -1,0 +1,1 @@
+- **Track lookups** keep the order and duplicates you requested even when the server skips or reorders rows.

@@ -6,8 +6,26 @@ use crate::ids::{ChannelId, PlaylistId, SetVideoId, VideoId};
 use crate::json::Nav;
 use crate::model::{ArtistRef, Continuation, Item, Page, Playlist, Privacy, Track};
 use crate::parse::{continuation, details, header_sections, items, responsive_track, thumbnails};
-use crate::transport::{Access, Call};
+use crate::transport::Call;
 use crate::{Error, Result, YtMusic};
+
+// Full pages repeat the menu, tracking data and button artwork for every row.
+// Keep all inputs to responsive_track, including edit identities and ratings.
+// Episode rows and page tokens have different shapes and are kept in full.
+const ROWS: &str = concat!(
+  "continuationItemRenderer,musicMultiRowListItemRenderer,",
+  "musicResponsiveListItemRenderer(",
+  "playlistItemData,flexColumns,fixedColumns,thumbnail,badges,index,musicItemRendererDisplayPolicy,",
+  "overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/",
+  "playNavigationEndpoint/watchEndpoint(videoId,playlistSetVideoId,watchEndpointMusicSupportedConfigs),",
+  "menu/menuRenderer(",
+  "topLevelButtons/likeButtonRenderer(likeStatus,likeCommand/modalEndpoint),",
+  "items(toggleMenuServiceItemRenderer(defaultIcon,isToggled,",
+  "defaultServiceEndpoint/feedbackEndpoint,toggledServiceEndpoint/feedbackEndpoint),",
+  "menuNavigationItemRenderer/navigationEndpoint(browseEndpoint/browseId,confirmDialogEndpoint),",
+  "menuServiceItemRenderer(icon,serviceEndpoint(playlistEditEndpoint,feedbackEndpoint,",
+  "musicDeletePrivatelyOwnedEntityCommand)))))",
+);
 
 /// True for the liked songs, the saved episodes and the new episodes of an account.
 fn is_account_list(id: &PlaylistId) -> bool {
@@ -314,7 +332,12 @@ impl YtMusic {
     } else {
       Call::read("browse", body)
     };
-    match read_page(id, &self.send(call).await?) {
+    let fields = format!(
+      "responseContext/visitorData,contents(singleColumnBrowseResultsRenderer,\
+       twoColumnBrowseResultsRenderer(tabs,secondaryContents/sectionListRenderer/contents(\
+       musicShelfRenderer,musicPlaylistShelfRenderer(emptyState,contents({ROWS})))))"
+    );
+    match read_page(id, &self.send(call.fields(fields)).await?) {
       // A dead session gets the same answer for a private playlist.
       Err(Error::NotFound) if self.is_signed_in() => Err(self.or_signed_out(Error::NotFound).await),
       page => page,
@@ -323,9 +346,12 @@ impl YtMusic {
 
   /// The next page of [`PlaylistPage::tracks`].
   pub async fn playlist_next(&self, next: &Continuation) -> Result<Page<Track>> {
-    let answer = self
-      .send_continuation("browse", next.as_str(), Access::Optional)
-      .await?;
+    let fields = format!(
+      "responseContext/visitorData,continuationContents,\
+       onResponseReceivedActions/appendContinuationItemsAction/continuationItems({ROWS})"
+    );
+    let call = Call::read("browse", json!({ "continuation": next.as_str() }));
+    let answer = self.send(call.fields(fields)).await?;
     if let Some(shelf) = answer.at("continuationContents.musicShelfContinuation") {
       return read_episodes(shelf);
     }
@@ -470,7 +496,29 @@ mod tests {
     assert!(track.available && track.album.is_some());
 
     let request = &mock.requests()[0];
-    assert_eq!(request.path, "/youtubei/v1/browse?prettyPrint=false");
+    let url = url::Url::parse(&format!("http://localhost{}", request.path)).unwrap();
+    assert_eq!(url.path(), "/youtubei/v1/browse");
+    let fields = url
+      .query_pairs()
+      .find(|(key, _)| key == "fields")
+      .unwrap()
+      .1;
+    for key in [
+      "visitorData",
+      "tabs",
+      "musicPlaylistShelfRenderer",
+      "emptyState",
+      "continuationItemRenderer",
+      "musicMultiRowListItemRenderer",
+      "playlistItemData",
+      "musicItemRendererDisplayPolicy",
+      "likeButtonRenderer",
+      "playlistEditEndpoint",
+      "toggleMenuServiceItemRenderer",
+      "confirmDialogEndpoint",
+    ] {
+      assert!(fields.contains(key), "missing {key}");
+    }
     assert_eq!(request.json().str_at("browseId"), Some("VLPLlist-00000001"));
     assert_eq!(request.header("authorization"), None);
     assert_eq!(request.header("cookie"), Some("SOCS=CAI"));
@@ -484,7 +532,11 @@ mod tests {
     assert_eq!(page.items.len(), 2);
     assert!(page.items.iter().all(|t| t.set_video_id.is_some()));
     assert_eq!(page.next, Some(Continuation::from_token("token-3")));
-    let body = mock.requests()[0].json();
+    let request = &mock.requests()[0];
+    assert!(request.path.contains("continuationContents"));
+    assert!(request.path.contains("appendContinuationItemsAction"));
+    assert!(request.path.contains("playlistItemData"));
+    let body = request.json();
     assert_eq!(body.str_at("continuation"), Some("tracks-2"));
     assert_eq!(body.at("browseId"), None);
   }

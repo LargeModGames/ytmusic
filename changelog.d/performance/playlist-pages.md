@@ -1,0 +1,1 @@
+- **Playlist pages download less data.** The first page and its continuations request the fields needed for tracks, availability, ratings and edits, skipping repeated menu artwork and tracking data.

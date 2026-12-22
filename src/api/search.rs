@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::json::Nav;
-use crate::model::{ArtistRef, Continuation, Item, Page, Shelf};
+use crate::model::{ArtistRef, Continuation, Item, Page, Shelf, TrackKind};
 use crate::parse::{continuation, items, responsive_item, shelf};
 use crate::transport::{Access, Call};
 use crate::{Error, Result, YtMusic};
@@ -51,7 +51,17 @@ impl SearchFilter {
 
   fn accepts(self, item: &Item) -> bool {
     match self {
-      Self::Songs | Self::Videos | Self::Episodes => matches!(item, Item::Track(_)),
+      // Some rows omit the video type. Keep those, but discard known
+      // mismatches when a short search is padded with a different shelf.
+      Self::Songs => {
+        matches!(item, Item::Track(t) if matches!(t.kind, TrackKind::Song | TrackKind::Unknown))
+      }
+      Self::Videos => {
+        matches!(item, Item::Track(t) if matches!(t.kind, TrackKind::Video | TrackKind::Unknown))
+      }
+      Self::Episodes => {
+        matches!(item, Item::Track(t) if matches!(t.kind, TrackKind::Episode | TrackKind::Unknown))
+      }
       Self::Albums => matches!(item, Item::Album(_)),
       Self::Artists | Self::Profiles => matches!(item, Item::Artist(_)),
       Self::FeaturedPlaylists | Self::CommunityPlaylists => matches!(item, Item::Playlist(_)),
@@ -305,7 +315,7 @@ mod tests {
   use std::time::Duration;
 
   use super::*;
-  use crate::model::{AlbumKind, Track, TrackKind};
+  use crate::model::{AlbumKind, Track};
   use crate::testing::{Mock, Reply, fixture};
 
   const ROWS: &str = "/contents/tabbedSearchResultsRenderer/tabs/0/tabRenderer/content/sectionListRenderer/contents/1/musicShelfRenderer/contents";
@@ -375,6 +385,30 @@ mod tests {
     assert_eq!(page.items.len(), 2);
     assert!(matches!(&page.items[0], Item::Podcast(show) if show.author.is_some()));
     assert!(page.next.is_some());
+  }
+
+  #[tokio::test]
+  async fn unrelated_groups_do_not_put_episodes_in_the_song_or_video_results() {
+    let mock = Mock::start(
+      [
+        "search_episodes",
+        "search_episodes",
+        "search_songs",
+        "search_songs",
+      ]
+      .map(|name| Reply::json(&fixture(name))),
+    )
+    .await;
+    let client = mock.guest();
+    for filter in [
+      SearchFilter::Songs,
+      SearchFilter::Videos,
+      SearchFilter::Episodes,
+      SearchFilter::Videos,
+    ] {
+      let page = client.search("two words", filter).await.unwrap();
+      assert!(page.items.is_empty() && page.next.is_none(), "{filter:?}");
+    }
   }
 
   #[tokio::test]

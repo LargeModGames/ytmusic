@@ -199,11 +199,24 @@ impl YtMusic {
             .at("queueDatas")
             .and_then(Value::as_array)
             .ok_or(Error::Shape("a track list without rows"))?;
-          tracks.extend(
-            rows
+          let found: Vec<_> = rows
+            .iter()
+            .filter_map(|row| panel_track(row.at("content")?))
+            .collect();
+          if found
+            .iter()
+            .filter_map(|track| track.video_id.as_ref())
+            .eq(ids)
+          {
+            tracks.extend(found);
+          } else {
+            // A missing, repeated or reordered row must not shift the rest of the queue.
+            let by_id: std::collections::HashMap<_, _> = found
               .iter()
-              .filter_map(|row| panel_track(row.at("content")?)),
-          );
+              .filter_map(|track| Some((track.video_id.as_ref()?, track)))
+              .collect();
+            tracks.extend(ids.iter().filter_map(|id| by_id.get(id).copied()).cloned());
+          }
         }
         // One unknown id fails the whole call, so the halves are asked again.
         Err(Error::NotFound) if ids.len() > 1 => {
@@ -433,6 +446,15 @@ mod tests {
       })
       .collect();
     Reply::json(&json!({ "queueDatas": rows }))
+  }
+
+  #[tokio::test]
+  async fn track_lookups_match_ids_when_the_server_omits_duplicates_or_reorders_rows() {
+    let mock = Mock::start([Reply::json(&fixture("get_queue"))]).await;
+    let ids = ["video-00002", "missing", "video-00001", "video-00002"].map(video);
+    let tracks = mock.guest().tracks(&ids).await.unwrap();
+    assert_eq!(titles(&tracks), ["Text 7", "Text 1", "Text 7"]);
+    assert_eq!(mock.requests().len(), 1);
   }
 
   #[tokio::test]

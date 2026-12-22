@@ -3,7 +3,7 @@ use serde_json::json;
 use super::library::{is_empty_notice, sections, selected_tab};
 use crate::json::Nav;
 use crate::model::Track;
-use crate::parse::responsive_track;
+use crate::parse::{episode, responsive_track};
 use crate::transport::Call;
 use crate::{Error, Result, YtMusic};
 
@@ -13,7 +13,7 @@ use crate::{Error, Result, YtMusic};
 pub struct HistoryGroup {
   /// The name of the period.
   pub title: String,
-  /// The songs and videos, newest first.
+  /// The songs, videos and podcast episodes, newest first.
   pub tracks: Vec<Track>,
 }
 
@@ -31,7 +31,10 @@ impl YtMusic {
         tracks: shelf
           .list_at("contents")
           .iter()
-          .filter_map(|row| responsive_track(row.at("musicResponsiveListItemRenderer")?))
+          .filter_map(|row| match row.at("musicMultiRowListItemRenderer") {
+            Some(row) => episode(row),
+            None => responsive_track(row.at("musicResponsiveListItemRenderer")?),
+          })
           .collect(),
       })
       .filter(|group| !group.tracks.is_empty())
@@ -62,6 +65,25 @@ mod tests {
     assert_eq!(tokens, ["history-1", "history-2", "history-3"]);
     let body = mock.requests()[0].json();
     assert_eq!(body.str_at("browseId"), Some("FEmusic_history"));
+  }
+
+  #[tokio::test]
+  async fn history_keeps_podcast_episodes_and_their_removal_tokens() {
+    let mut answer = fixture("doc_history");
+    let row = &mut answer["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]
+      ["content"]["sectionListRenderer"]["contents"][0]["musicShelfRenderer"]["contents"][0];
+    let menu = row["musicResponsiveListItemRenderer"]["menu"].take();
+    *row = json!({ "musicMultiRowListItemRenderer": {
+      "title": { "runs": [{ "text": "Episode one" }] },
+      "onTap": { "watchEndpoint": { "videoId": "video-00001" } },
+      "menu": menu,
+    }});
+    let mock = Mock::start([Reply::json(&answer)]).await;
+    let groups = mock.signed_in().history().await.unwrap();
+    let first = &groups[0].tracks[0];
+    assert_eq!(first.title, "Episode one");
+    assert_eq!(first.kind, crate::model::TrackKind::Episode);
+    assert_eq!(first.history_token.as_deref(), Some("history-1"));
   }
 
   #[tokio::test]

@@ -5,7 +5,7 @@ mod text;
 
 use serde_json::Value;
 
-pub(crate) use item::{items, panel_track, responsive_item, responsive_track, shelf};
+pub(crate) use item::{episode, items, panel_track, responsive_item, responsive_track, shelf};
 pub(crate) use text::{Details, clock, details};
 
 use crate::json::Nav;
