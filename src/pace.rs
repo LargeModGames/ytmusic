@@ -9,79 +9,112 @@ use crate::{Error, Result};
 
 const FIRST_COOL_DOWN: Duration = Duration::from_secs(60);
 const LONGEST_COOL_DOWN: Duration = Duration::from_secs(30 * 60);
+/// A rounded wait can end some nanoseconds too early. The next one must not spin.
+const SHORTEST_WAIT: Duration = Duration::from_millis(1);
 
 #[derive(Debug)]
-struct State {
+struct Bucket {
   burst: f64,
   rate: f64,
   tokens: f64,
   counted_at: Instant,
-  blocked_until: Option<Instant>,
+}
+
+impl Bucket {
+  /// Takes a token, or gives the time until there is one.
+  fn take(&mut self) -> Option<Duration> {
+    let now = Instant::now();
+    let earned = (now - self.counted_at).as_secs_f64() * self.rate;
+    self.tokens = (self.tokens + earned).min(self.burst);
+    self.counted_at = now;
+    if self.tokens >= 1.0 {
+      self.tokens -= 1.0;
+      return None;
+    }
+    let missing = Duration::from_secs_f64((1.0 - self.tokens) / self.rate);
+    Some(missing.max(SHORTEST_WAIT))
+  }
+}
+
+#[derive(Debug)]
+struct Block {
+  until: Option<Instant>,
   next_cool_down: Duration,
 }
 
 /// A token bucket with a cool-down after a rate limit answer.
 #[derive(Debug)]
-pub(crate) struct Pace(Mutex<State>);
+pub(crate) struct Pace {
+  /// The first turn in the queue holds the lock while it waits. The others keep their order.
+  bucket: tokio::sync::Mutex<Bucket>,
+  block: Mutex<Block>,
+}
 
 impl Pace {
   /// `burst` requests can start at once after a quiet time, then `rate` requests each second.
   pub(crate) fn new(burst: f64, rate: f64) -> Self {
-    Self(Mutex::new(State {
-      burst,
-      rate,
-      tokens: burst,
-      counted_at: Instant::now(),
-      blocked_until: None,
-      next_cool_down: FIRST_COOL_DOWN,
-    }))
+    Self {
+      bucket: tokio::sync::Mutex::new(Bucket {
+        burst,
+        rate,
+        tokens: burst,
+        counted_at: Instant::now(),
+      }),
+      block: Mutex::new(Block {
+        until: None,
+        next_cool_down: FIRST_COOL_DOWN,
+      }),
+    }
   }
 
-  fn state(&self) -> MutexGuard<'_, State> {
-    self.0.lock().unwrap_or_else(PoisonError::into_inner)
+  fn block(&self) -> MutexGuard<'_, Block> {
+    self.block.lock().unwrap_or_else(PoisonError::into_inner)
   }
 
-  /// Waits for a free slot. It fails at once during a cool-down.
+  fn check_block(&self) -> Result<()> {
+    let now = Instant::now();
+    match self.block().until {
+      Some(until) if now < until => Err(Error::RateLimited {
+        retry_after: Some(until - now),
+      }),
+      _ => Ok(()),
+    }
+  }
+
+  /// Waits for a free slot. It fails at once during a cool-down. A turn that is
+  /// dropped while it waits takes no slot.
   pub(crate) async fn wait_turn(&self) -> Result<()> {
-    let wait = {
-      let mut state = self.state();
-      let now = Instant::now();
-      if let Some(until) = state.blocked_until
-        && now < until
-      {
-        return Err(Error::RateLimited {
-          retry_after: Some(until - now),
-        });
-      }
-      let earned = (now - state.counted_at).as_secs_f64() * state.rate;
-      state.tokens = (state.tokens + earned).min(state.burst) - 1.0;
-      state.counted_at = now;
-      Duration::from_secs_f64((-state.tokens).max(0.0) / state.rate)
-    };
-    if !wait.is_zero() {
+    self.check_block()?;
+    let mut bucket = self.bucket.lock().await;
+    loop {
+      self.check_block()?;
+      let Some(wait) = bucket.take() else {
+        return Ok(());
+      };
       tokio::time::sleep(wait).await;
     }
-    Ok(())
   }
 
   /// Blocks new requests for the time that the server names, or for a growing time.
   pub(crate) fn cool_down(&self, named: Option<Duration>) {
-    let mut state = self.state();
+    let mut block = self.block();
     let now = Instant::now();
-    let recovered = state
-      .blocked_until
+    let recovered = block
+      .until
       .is_some_and(|until| now > until + LONGEST_COOL_DOWN);
     if recovered {
-      state.next_cool_down = FIRST_COOL_DOWN;
+      block.next_cool_down = FIRST_COOL_DOWN;
     }
-    let pause = named.unwrap_or(state.next_cool_down).min(LONGEST_COOL_DOWN);
-    state.blocked_until = Some(now + pause);
-    state.next_cool_down = (state.next_cool_down * 2).min(LONGEST_COOL_DOWN);
+    let pause = named.unwrap_or(block.next_cool_down).min(LONGEST_COOL_DOWN);
+    block.until = Some(now + pause);
+    block.next_cool_down = (block.next_cool_down * 2).min(LONGEST_COOL_DOWN);
   }
 }
 
 #[cfg(test)]
 mod tests {
+  use std::sync::Arc;
+
   use super::*;
 
   #[tokio::test(start_paused = true)]
@@ -111,5 +144,69 @@ mod tests {
     pace.cool_down(None);
     tokio::time::advance(FIRST_COOL_DOWN).await;
     assert!(pace.wait_turn().await.is_err());
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_dropped_turn_takes_no_slot() {
+    let pace = Pace::new(30.0, 0.075);
+    for _ in 0..30 {
+      pace.wait_turn().await.unwrap();
+    }
+    let start = Instant::now();
+    for _ in 0..10 {
+      let turn = tokio::time::timeout(Duration::from_millis(1), pace.wait_turn());
+      assert!(turn.await.is_err());
+    }
+    pace.wait_turn().await.unwrap();
+    let slot = Duration::from_millis(13_333);
+    assert!(start.elapsed() >= slot && start.elapsed() < slot + Duration::from_millis(10));
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_block_that_starts_during_a_wait_stops_the_turn() {
+    let pace = Pace::new(1.0, 1.0);
+    pace.wait_turn().await.unwrap();
+    let (turn, ()) = tokio::join!(pace.wait_turn(), async {
+      tokio::time::sleep(Duration::from_millis(1)).await;
+      pace.cool_down(None);
+    });
+    assert!(matches!(turn, Err(Error::RateLimited { .. })));
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn waiting_turns_start_in_order_and_at_the_rate() {
+    let pace = Arc::new(Pace::new(12.0, 3.0));
+    for _ in 0..12 {
+      pace.wait_turn().await.unwrap();
+    }
+    let start = Instant::now();
+    let mut turns = tokio::task::JoinSet::new();
+    for place in 1..=300_u32 {
+      let pace = Arc::clone(&pace);
+      turns.spawn(async move {
+        pace.wait_turn().await.unwrap();
+        (place, start.elapsed())
+      });
+    }
+    for expected in 1..=300 {
+      let (place, waited) = turns.join_next().await.unwrap().unwrap();
+      assert_eq!(place, expected);
+      let slot = Duration::from_secs(1) * place / 3;
+      assert!(
+        waited >= slot && waited < slot + Duration::from_millis(3),
+        "{waited:?} {slot:?}"
+      );
+    }
+  }
+
+  #[tokio::test(start_paused = true)]
+  async fn a_wait_is_never_too_short_to_move_the_clock() {
+    let mut bucket = Bucket {
+      burst: 12.0,
+      rate: 3.0,
+      tokens: 1.0 - f64::EPSILON,
+      counted_at: Instant::now(),
+    };
+    assert_eq!(bucket.take(), Some(SHORTEST_WAIT));
   }
 }
