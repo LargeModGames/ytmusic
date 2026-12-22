@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use tokio::{
   net::TcpStream,
   process::{Child, Command},
-  time::{Instant, sleep, timeout},
+  time::{Instant, sleep, timeout, timeout_at},
 };
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
 
@@ -184,7 +184,7 @@ impl Browser {
         .await
         .unwrap_or_default();
       if let Some(address) = self.control_address(&text)
-        && let Ok((socket, _)) = connect_async(address).await
+        && let Ok(Ok((socket, _))) = timeout_at(end, connect_async(address)).await
       {
         return Ok(Control { socket, last_id: 0 });
       }
