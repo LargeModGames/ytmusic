@@ -122,7 +122,7 @@ impl YtMusic {
           return Ok(Some(lyrics));
         }
       }
-      Err(error @ Error::RateLimited { .. }) => return Err(error),
+      Err(error @ Error::RateLimited { .. }) if !self.is_signed_in() => return Err(error),
       Err(error) => log::debug!("no lyrics with times ({error})"),
     }
     plain_lyrics(&self.send(read()).await?)
@@ -222,6 +222,25 @@ mod tests {
     let result = mock.guest().lyrics_page("MPLYt_a").await;
     assert!(matches!(result, Err(Error::RateLimited { .. })));
     assert_eq!(mock.requests().len(), 1);
+  }
+
+  #[tokio::test]
+  async fn a_blocked_guest_leaves_the_account_the_lyrics_without_times() {
+    let mock = Mock::start([
+      Reply::new(429, ""),
+      Reply::json(&fixture("lyrics_plain")),
+      Reply::json(&fixture("lyrics_plain")),
+    ])
+    .await;
+    let client = mock.signed_in();
+    for _ in 0..2 {
+      let lyrics = client.lyrics_page("MPLYt_a").await.unwrap().unwrap();
+      assert!(!lyrics.is_synced());
+    }
+    let requests = mock.requests();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[0].header("authorization"), None);
+    assert!(requests[1].header("authorization").is_some());
   }
 
   #[tokio::test]
